@@ -1,11 +1,11 @@
 # Cài NOVA Smart trên Windows
 
-Bộ cài có sẵn trong `dist/NOVA-Smart-Setup-1.0.0-Windows-x64.exe` của mã nguồn. Chép riêng tệp `.exe` sang máy Windows để cài; không cần chép thư viện macOS hoặc cài Java riêng.
+Bộ cài có sẵn trong `dist/NOVA-Smart-Setup-1.1.0-Windows-x64.exe` của mã nguồn. Chép riêng tệp `.exe` sang máy Windows để cài; không cần chép thư viện macOS hoặc cài Java riêng.
 
 ## Cài và chạy
 
 1. Dùng Windows 10/11 bản 64-bit, CPU Intel/AMD x64.
-2. Mở `NOVA-Smart-Setup-1.0.0-Windows-x64.exe`, chọn thư mục cài và hoàn tất wizard.
+2. Mở `NOVA-Smart-Setup-1.1.0-Windows-x64.exe`, chọn thư mục cài và hoàn tất wizard.
 3. Mở **NOVA Smart** từ Desktop hoặc Start menu.
 4. Dùng tài khoản mẫu `admin`, `sales`, `inventory` hoặc `manager`; mật khẩu chung `Nova@12345`.
 

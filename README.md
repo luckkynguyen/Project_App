@@ -1,6 +1,8 @@
 # NOVA Smart — Project_App
 
-Ứng dụng JavaFX quản lý bán hàng và tồn kho cho một cửa hàng: bốn vai trò, 17 nhóm chức năng và 60 tiêu chí nghiệm thu. Dự án dùng Java 21, JavaFX 21, Maven, JDBC và MySQL; có chế độ H2 cục bộ để cả nhóm chạy thử ngay.
+Ứng dụng JavaFX quản lý bán hàng và tồn kho cho một cửa hàng: bốn vai trò, 16 ca sử dụng và 20 tiêu chí nghiệm thu theo tài liệu tiếng Anh của nhóm. Dự án dùng Java 21, JavaFX 21, Maven, JDBC và MySQL; có chế độ H2 cục bộ để cả nhóm chạy thử ngay.
+
+**Phiên bản 1.1.0.** Quản lý kho có thể so sánh tồn thực tế và tồn bán được theo lô. Quản lý bán hàng có thể xem doanh thu ròng theo ngày, tuần hoặc tháng. Quầy bán hàng và các báo cáo sử dụng chung số tiền sau chiết khấu và khoản hoàn đã xác nhận.
 
 ## Lấy mã nguồn và chạy
 
@@ -43,7 +45,7 @@ Mỗi thành viên tạo nhánh riêng, commit thay đổi và mở pull request
 
 - `src/main/java/com/nova/smart/`: Controller, Service, DAO, Model, cấu hình và tiện ích.
 - `src/main/resources/`: FXML, CSS và schema CSDL.
-- `src/test/java/`: 60 kịch bản nghiệm thu, 30 kiểm thử bổ sung và kiểm tra JavaFX tùy chọn.
+- `src/test/java/`: 60 kịch bản hồi quy, 37 kiểm thử nghiệp vụ và kiểm tra JavaFX tùy chọn.
 - `database/`: script MySQL và dữ liệu giả lập.
 - `packaging/windows/`: mã NSIS, biểu tượng và script tạo bộ cài Windows.
 - `docs/`: hướng dẫn, đối chiếu yêu cầu, kết quả kiểm thử và ảnh giao diện.
@@ -55,7 +57,7 @@ mvn test
 mvn package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=lib
 ```
 
-Bộ kiểm thử hiện có 60 kịch bản nghiệm thu và 30 kiểm thử bổ sung; chạy mặc định trên H2 trong bộ nhớ. Các báo cáo kiểm thử MySQL 8.4.11 của bản bàn giao được lưu trong `docs/test-results/mysql/`. Kiểm thử thường dùng H2 trong bộ nhớ; không thay dữ liệu của ứng dụng đang chạy. Kiểm tra JavaFX riêng cần desktop: `mvn -Dtest=UiSmokeTest -Dnova.ui.smoke=true test`.
+Bộ kiểm thử hiện có 60 kịch bản hồi quy và 37 kiểm thử nghiệp vụ; chạy mặc định trên H2 trong bộ nhớ. Các báo cáo kiểm thử MySQL 8.4.11 của bản bàn giao được lưu trong `docs/test-results/mysql/`. Kiểm thử thường dùng H2 trong bộ nhớ; không thay dữ liệu của ứng dụng đang chạy. Kiểm tra JavaFX riêng cần desktop: `mvn -Dtest=UiSmokeTest -Dnova.ui.smoke=true test`.
 
 Windows x64: chạy `package-windows.ps1` trên máy có JDK 21, Maven và NSIS 3. macOS: chạy `package-macos.command`. Bộ cài và thư viện sinh ra ở `dist/`, `lib/`, `target/` và không được lưu trong lịch sử mã nguồn. Bộ cài Windows trước đó đã được biên dịch chéo và kiểm tra tệp, chưa thử cài/chạy trên Windows thật. Máy in thật cũng cần nghiệm thu tại nơi sử dụng.
 

@@ -4,7 +4,7 @@
 
 ## Chạy ngay trên máy Mac này
 
-Mở **NOVA Smart.app** hoặc bộ cài **NOVA Smart-1.0.0.dmg** trong thư mục bàn giao. Ứng dụng có Java runtime đi kèm, không cần cài Java hoặc MySQL để thử dữ liệu mẫu.
+Mở **NOVA Smart.app** hoặc bộ cài **NOVA Smart-1.1.0.dmg** trong thư mục bàn giao. Ứng dụng có Java runtime đi kèm, không cần cài Java hoặc MySQL để thử dữ liệu mẫu.
 
 | Tài khoản mẫu | Vai trò | Mật khẩu mẫu |
 |---|---|---|
@@ -19,7 +19,7 @@ Bản `.app` dùng thư mục `~/Library/Application Support/NOVA Smart/` để 
 
 ## Bộ cài Windows
 
-Bộ cài **Windows 10/11 x64** nằm trong `dist/NOVA-Smart-Setup-1.0.0-Windows-x64.exe`, kèm Java và JavaFX Windows. Cài bằng wizard rồi mở shortcut NOVA Smart. Xem `docs/windows-install.md` để biết nơi lưu dữ liệu, gỡ cài đặt và tạo lại bộ cài.
+Bộ cài **Windows 10/11 x64** nằm trong `dist/NOVA-Smart-Setup-1.1.0-Windows-x64.exe`, kèm Java và JavaFX Windows. Cài bằng wizard rồi mở shortcut NOVA Smart. Xem `docs/windows-install.md` để biết nơi lưu dữ liệu, gỡ cài đặt và tạo lại bộ cài.
 
 Bộ cài được biên dịch chéo trên macOS; đã kiểm tra cấu trúc và tính toàn vẹn, chưa chạy thử trực tiếp trên Windows. Bộ cài chưa ký Authenticode.
 
@@ -45,8 +45,8 @@ mvn test
 | Vai trò | Chức năng |
 |---|---|
 | Nhân viên bán hàng | Tìm mã/tên/mã vạch, giỏ hàng, giá/ưu đãi, tiền mặt/thẻ ghi nhận nội bộ, hóa đơn, hủy hợp lệ, trả một dòng hóa đơn, hoàn tiền, in |
-| Quản lý kho | Nhà cung cấp, phiếu nhập nhiều dòng, xác nhận số giao/hỏng/tốt, lô và hạn dùng, tồn kho, kiểm kê, xử lý hàng hỏng/hết hạn, sổ biến động, bốn báo cáo kho |
-| Quản lý bán hàng | Khuyến mãi theo phần trăm/số tiền, ngày hiệu lực, số lượng tối thiểu và nhiều sản phẩm; báo cáo bán chạy theo đơn vị/danh mục |
+| Quản lý kho | Nhà cung cấp, phiếu nhập nhiều dòng, xác nhận số giao/hỏng/tốt, lô và hạn dùng, tồn kho, kiểm kê, xử lý hàng hỏng/hết hạn, sổ biến động, năm báo cáo kho |
+| Quản lý bán hàng | Khuyến mãi theo phần trăm/số tiền, ngày hiệu lực, số lượng tối thiểu và nhiều sản phẩm; báo cáo bán chạy theo đơn vị/danh mục và doanh thu ròng theo kỳ |
 | Quản trị viên | Tài khoản và bốn vai trò, khóa/mở và đặt lại mật khẩu; danh mục, đơn vị, sản phẩm; giá bán theo thời điểm và lịch sử giá |
 
 Mỗi chức năng được kiểm tra quyền ở Service, bao gồm trạng thái hiện tại của tài khoản. Quản trị viên có đúng các chức năng quản trị; không tự động có quyền bán hàng hoặc quản lý kho.
@@ -61,6 +61,11 @@ Mỗi chức năng được kiểm tra quyền ở Service, bao gồm trạng th
 6. Đăng nhập `admin` để thay giá hoặc lên lịch giá mới; giá hóa đơn cũ không đổi.
 
 Các bảng hỗ trợ tìm từ khóa, lọc theo một trường/giá trị và khoảng ngày khi có trường ngày. Bảng rộng có thanh cuộn ngang. Các báo cáo hỗ trợ chọn ngày, sản phẩm, nhà cung cấp, đơn vị hoặc danh mục phù hợp. Có thể xuất CSV UTF-8 để mở bằng Excel.
+
+## Hai báo cáo mới
+
+- **Kho → Mức tồn kho**. Chọn sản phẩm, danh mục, lô hoặc đơn vị. Biểu đồ cộng các dòng theo từng đơn vị. Bảng bên dưới giữ chi tiết từng lô để đối chiếu và xuất CSV.
+- **Quản lý bán hàng → Doanh thu ròng**. Chọn khoảng ngày và kỳ báo cáo. Doanh số dùng giá trị thực trả trên hóa đơn hoàn tất. Tiền hoàn được trừ vào kỳ xác nhận phiếu trả, kể cả khi bán ở kỳ trước. Tuần bắt đầu vào thứ Hai.
 
 ## Dùng MySQL 8
 
@@ -109,9 +114,9 @@ Bảng và trường biểu mẫu dùng cấu hình chung để tránh lặp l�
 
 ## Kiểm thử và đóng gói
 
-Kết quả cuối: **60 kịch bản Form 02B + 29 kiểm thử nghiệp vụ bổ sung đạt trên MySQL 8.4.11 và H2**. Kiểm tra JavaFX đã dựng và chụp màn hình đăng nhập cùng 19 trang theo vai trò; đây là kiểm tra bố cục/thành phần, không phải tự động thao tác tất cả hộp thoại. Hai script SQL đã được thử import riêng và có đúng 4 tài khoản, 8 sản phẩm, 8 lô và 8 phát sinh nhập mẫu.
+Bộ kiểm thử gồm 60 kịch bản hồi quy và 37 kiểm thử nghiệp vụ. Bộ kiểm tra giao diện đăng nhập bằng cả bốn vai trò và mở đủ 26 màn hình. Các hộp thoại in cần được thử với máy in của cửa hàng.
 
-- `docs/acceptance-matrix.md`: đối chiếu 60 tiêu chí và giới hạn kiểm chứng.
+- `docs/acceptance-matrix.md` đối chiếu 16 ca sử dụng với 20 tiêu chí.
 - `docs/test-results/`: báo cáo JUnit thực tế.
 - `docs/screenshots/`: ảnh giao diện đã kiểm tra.
 - `package-macos.command`: tạo app-image bằng jpackage; có lệnh tạo DMG.

@@ -15,7 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Six reports computed from confirmed transactions, with units kept separate. */
+/** Management reports computed from confirmed transactions, with units kept separate. */
 public final class ReportService {
     private final Database database;
 
@@ -31,7 +31,21 @@ public final class ReportService {
             Long unitId,
             Long categoryId,
             int days,
-            int top) {}
+            int top,
+            Long batchId,
+            String interval) {
+        public Filter(
+                LocalDate from,
+                LocalDate to,
+                Long productId,
+                Long supplierId,
+                Long unitId,
+                Long categoryId,
+                int days,
+                int top) {
+            this(from, to, productId, supplierId, unitId, categoryId, days, top, null, "DAY");
+        }
+    }
 
     public List<Map<String, Object>> report(Session session, String kind, Filter filter) {
         check(
@@ -45,31 +59,66 @@ public final class ReportService {
                     AuthService.require(
                             dao,
                             session,
-                            kind.equals("price") ? "AD" : kind.equals("best") ? "SM" : "IM");
+                            kind.equals("price")
+                                    ? "AD"
+                                    : List.of("revenue", "best").contains(kind) ? "SM" : "IM");
                     LocalDateTime start = filter.from().atStartOfDay();
                     LocalDateTime end = filter.to().plusDays(1).atStartOfDay();
+                    if (kind.equals("revenue")) {
+                        return revenue(dao, filter, start, end);
+                    }
+                    if (kind.equals("stock")) {
+                        return InventoryService.stockRows(dao).stream()
+                                .filter(row -> matchesStock(row, filter))
+                                .peek(
+                                        row ->
+                                                row.put(
+                                                        "label",
+                                                        row.get("batch_code")
+                                                                + " · "
+                                                                + row.get("name")
+                                                                + " ("
+                                                                + row.get("unit")
+                                                                + ")"))
+                                .toList();
+                    }
                     if (kind.equals("price")) {
-                        check(
-                                filter.productId() != null,
-                                "Chọn đúng một sản phẩm để xem lịch sử giá.");
-                        List<Map<String, Object>> result = new ArrayList<>();
-                        var baseline =
-                                dao.list(Sql.SELECT_PRICE_HISTORY_1, filter.productId(), start);
-                        if (!baseline.isEmpty()) {
-                            var row = new LinkedHashMap<>(baseline.getFirst());
-                            row.put("label", start.toString());
-                            row.put("value", row.get("new_price"));
-                            result.add(row);
-                        }
-                        for (var row :
+                        var products =
                                 dao.list(
-                                        Sql.SELECT_PRICE_HISTORY_2,
-                                        filter.productId(),
-                                        start,
-                                        end)) {
-                            row.put("label", row.get("changed_at").toString());
-                            row.put("value", row.get("new_price"));
-                            result.add(row);
+                                        Sql.PRICE_PRODUCTS, filter.productId(), filter.productId());
+                        List<Map<String, Object>> result = new ArrayList<>();
+                        for (var product : products) {
+                            long productId = id(product, "product_id");
+                            var records =
+                                    new ArrayList<>(
+                                            dao.list(Sql.SELECT_PRICE_HISTORY_1, productId, start));
+                            if (!records.isEmpty()) {
+                                records.getFirst()
+                                        .put(
+                                                "label",
+                                                start.format(
+                                                        java.time.format.DateTimeFormatter
+                                                                .ofPattern(
+                                                                        "yyyy-MM-dd"
+                                                                            + " HH:mm:ss.SSS")));
+                            }
+                            records.addAll(
+                                    dao.list(Sql.SELECT_PRICE_HISTORY_2, productId, start, end));
+                            for (var row : records) {
+                                row.putIfAbsent(
+                                        "label",
+                                        ((java.sql.Timestamp) row.get("effective_at"))
+                                                .toLocalDateTime()
+                                                .format(
+                                                        java.time.format.DateTimeFormatter
+                                                                .ofPattern(
+                                                                        "yyyy-MM-dd"
+                                                                            + " HH:mm:ss.SSS")));
+                                row.put("product_code", product.get("product_code"));
+                                row.put("name", product.get("name"));
+                                row.put("value", row.get("new_price"));
+                                result.add(row);
+                            }
                         }
                         return result;
                     }
@@ -118,8 +167,7 @@ public final class ReportService {
                                     || expiry.isAfter(filter.from().plusDays(filter.days()))) {
                                 continue;
                             }
-                            if (filter.productId() != null
-                                    && id(row, "product_id") != filter.productId()) {
+                            if (!matchesStock(row, filter)) {
                                 continue;
                             }
                             row.put(
@@ -150,7 +198,9 @@ public final class ReportService {
                             continue;
                         }
                         if (kind.equals("received")
-                                && decimal(row.get("accepted_qty")).signum() == 0) {
+                                && (decimal(row.get("accepted_qty")).signum() == 0
+                                        || (filter.batchId() != null
+                                                && id(row, "batch_id") != filter.batchId()))) {
                             continue;
                         }
                         String label =
@@ -187,6 +237,12 @@ public final class ReportService {
                                             m.put("purchase_value", BigDecimal.ZERO);
                                             return m;
                                         });
+                        if (kind.equals("supplier") && !total.containsKey("unit")) {
+                            total.put("unit", row.get("unit"));
+                        } else if (kind.equals("supplier")
+                                && !row.get("unit").equals(total.get("unit"))) {
+                            total.put("unit", "Nhiều đơn vị");
+                        }
                         for (String[] pair :
                                 new String[][] {
                                     {"delivered", "delivered_qty"},
@@ -277,9 +333,63 @@ public final class ReportService {
                                                     ? "accepted"
                                                     : "purchase_value"));
                         }
+                        if ("Nhiều đơn vị".equals(row.get("unit"))) {
+                            row.remove("accepted");
+                            row.remove("delivered");
+                            row.remove("damaged");
+                        }
                         row.put("receipt_count", receipts.get(entry.getKey()).size());
                     }
                     return new ArrayList<>(grouped.values());
                 });
+    }
+
+    private boolean matchesStock(Map<String, Object> row, Filter f) {
+        return (f.productId() == null || id(row, "product_id") == f.productId())
+                && (f.categoryId() == null || id(row, "category_id") == f.categoryId())
+                && (f.unitId() == null || id(row, "unit_id") == f.unitId())
+                && (f.batchId() == null || id(row, "batch_id") == f.batchId());
+    }
+
+    private List<Map<String, Object>> revenue(
+            com.nova.smart.dao.StoreDao dao, Filter f, LocalDateTime start, LocalDateTime end) {
+        check(List.of("DAY", "WEEK", "MONTH").contains(f.interval()), "Kỳ báo cáo không hợp lệ.");
+        var periods = new java.util.TreeMap<LocalDate, Map<String, Object>>();
+        for (var row :
+                dao.list(
+                        Sql.DAILY_REVENUE,
+                        start,
+                        end,
+                        start,
+                        end,
+                        f.productId(),
+                        f.productId(),
+                        f.categoryId(),
+                        f.categoryId())) {
+            LocalDate day = InventoryService.localDate(row.get("report_date"));
+            LocalDate period =
+                    switch (f.interval()) {
+                        case "WEEK" -> day.minusDays(day.getDayOfWeek().getValue() - 1L);
+                        case "MONTH" -> day.withDayOfMonth(1);
+                        default -> day;
+                    };
+            var total =
+                    periods.computeIfAbsent(
+                            period,
+                            key -> {
+                                Map<String, Object> entry = new LinkedHashMap<>();
+                                entry.put("label", key.toString());
+                                entry.put("sales_amount", BigDecimal.ZERO);
+                                entry.put("refund", BigDecimal.ZERO);
+                                return entry;
+                            });
+            for (String field : List.of("sales_amount", "refund")) {
+                total.put(field, decimal(total.get(field)).add(decimal(row.get(field))));
+            }
+            total.put(
+                    "value",
+                    decimal(total.get("sales_amount")).subtract(decimal(total.get("refund"))));
+        }
+        return new ArrayList<>(periods.values());
     }
 }

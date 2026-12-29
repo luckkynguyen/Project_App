@@ -129,6 +129,8 @@ class WorkflowTest {
                         code,
                         "name",
                         "Test product",
+                        "barcode",
+                        "BC-" + code,
                         "category_id",
                         1L,
                         "unit_id",
@@ -301,11 +303,11 @@ class WorkflowTest {
                 db.read(
                         dao ->
                                 dao.one(
-                                        "SELECT changed_at FROM price_history WHERE product_id=3"
-                                            + " ORDER BY changed_at DESC LIMIT 1"));
+                                        "SELECT effective_at FROM price_history WHERE product_id=3"
+                                                + " ORDER BY effective_at DESC LIMIT 1"));
         assertEquals(
                 requested.truncatedTo(java.time.temporal.ChronoUnit.MILLIS),
-                ((java.sql.Timestamp) row.get("changed_at")).toLocalDateTime());
+                ((java.sql.Timestamp) row.get("effective_at")).toLocalDateTime());
         assertEquals(
                 0,
                 decimal(
@@ -680,5 +682,224 @@ class WorkflowTest {
                                                 + " VALUES (1,3,'RECEIPT',1,1,999)");
                                     return null;
                                 }));
+    }
+
+    @Test
+    void revenueUsesPostingDateAndOriginalDiscountedAmounts() {
+        LocalDate day = LocalDate.of(2026, 12, 10);
+        long first = sale(1, "3");
+        long other = sale(3, "2");
+        long cancelled = sale(1, "1");
+        sales.cancel(sp, cancelled, "Hủy");
+        long slip = sales.saveReturn(sp, null, line(first), n("1"), "Thử hoàn", "SELLABLE");
+        var current = reports.report(sm, "revenue", filter(1L, null));
+        assertEquals(0, n("94500").compareTo(decimal(current.getFirst().get("value"))));
+        sales.confirmReturn(sp, slip);
+        db.tx(
+                dao -> {
+                    dao.run(
+                            "UPDATE invoices SET sold_at=? WHERE invoice_id IN (?,?,?)",
+                            day.atTime(9, 0),
+                            first,
+                            other,
+                            cancelled);
+                    dao.run(
+                            "UPDATE item_returns SET confirmed_at=? WHERE return_id=?",
+                            day.plusDays(1).atTime(8, 0),
+                            slip);
+                    return null;
+                });
+        var daily =
+                new ReportService.Filter(
+                        day, day.plusDays(1), 1L, null, null, 1L, 30, 10, null, "DAY");
+        var rows = reports.report(sm, "revenue", daily);
+        assertEquals(2, rows.size());
+        assertEquals(0, n("94500").compareTo(decimal(rows.getFirst().get("value"))));
+        assertEquals(0, n("-31500").compareTo(decimal(rows.getLast().get("value"))));
+        for (String period : List.of("WEEK", "MONTH")) {
+            var grouped =
+                    reports.report(
+                            sm,
+                            "revenue",
+                            new ReportService.Filter(
+                                    day,
+                                    day.plusDays(1),
+                                    null,
+                                    null,
+                                    null,
+                                    1L,
+                                    30,
+                                    10,
+                                    null,
+                                    period));
+            assertEquals(1, grouped.size());
+            assertEquals(0, n("63000").compareTo(decimal(grouped.getFirst().get("value"))));
+        }
+        assertThrows(IllegalArgumentException.class, () -> reports.report(im, "revenue", daily));
+    }
+
+    @Test
+    void stockReportSeparatesExpiredStockAndFiltersBatchCategoryAndUnit() {
+        db.tx(
+                dao -> {
+                    dao.run(
+                            "UPDATE batches SET expires_on=? WHERE batch_id=1",
+                            LocalDate.now().minusDays(1));
+                    return null;
+                });
+        var f =
+                new ReportService.Filter(
+                        LocalDate.now(), LocalDate.now(), 1L, null, 1L, 1L, 30, 10, 1L, "DAY");
+        var rows = reports.report(im, "stock", f);
+        assertEquals(1, rows.size());
+        assertEquals(0, n("98").compareTo(decimal(rows.getFirst().get("stock"))));
+        assertEquals(0, n("0").compareTo(decimal(rows.getFirst().get("sellable"))));
+        var otherUnit =
+                new ReportService.Filter(f.from(), f.to(), 1L, null, 2L, 1L, 30, 10, 1L, "DAY");
+        assertTrue(reports.report(im, "stock", otherUnit).isEmpty());
+        assertTrue(reports.report(im, "expiry", otherUnit).isEmpty());
+        assertEquals(1, reports.report(im, "received", f).size());
+        assertThrows(IllegalArgumentException.class, () -> reports.report(sm, "stock", f));
+    }
+
+    @Test
+    void cancelledOnlySalesProduceNoRankingOrRevenue() {
+        long invoice = sale(3, "1");
+        sales.cancel(sp, invoice, "Hủy");
+        assertTrue(reports.report(sm, "best", filter(null, 1L)).isEmpty());
+        assertTrue(reports.report(sm, "revenue", filter(null, null)).isEmpty());
+    }
+
+    @Test
+    void retryingPaymentPostsOnceAndLogoutRevokesOldSession() {
+        String reference = code("HD");
+        var cart = List.of(new CartItem(3, n("1")));
+        long invoice = sales.checkout(sp, cart, "CASH", n("6000"), reference);
+        assertEquals(invoice, sales.checkout(sp, cart, "CASH", n("6000"), reference));
+        assertEquals(0, n("97").compareTo(stock(3)));
+        sp.end();
+        assertThrows(IllegalArgumentException.class, () -> sales.invoiceLines(sp, invoice));
+    }
+
+    @Test
+    void productNeedsBarcodeAndNewAccountCanBeLockedBeforeFirstLogin() {
+        var product = product("NOBAR");
+        product.remove("barcode");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> catalog.save(admin, "products", null, product, "", List.of()));
+        var input =
+                Map.<String, Object>of(
+                        "username",
+                        "clerk02",
+                        "full_name",
+                        "Test",
+                        "role_id",
+                        2L,
+                        "status",
+                        "ACTIVE");
+        long user = catalog.save(admin, "users", null, input, "Test@123", List.of());
+        catalog.delete(admin, "users", user);
+        assertTrue(
+                catalog.list(admin, "users").stream()
+                        .anyMatch(
+                                row ->
+                                        id(row, "user_id") == user
+                                                && !"ACTIVE".equals(row.get("status"))));
+        assertThrows(IllegalArgumentException.class, () -> auth.login("clerk02", "Test@123"));
+    }
+
+    @Test
+    void teamScenarioReconcilesReceiptsSalesReturnsAndReports() {
+        var fields = product("NOVA-MILK");
+        fields.put("current_price", n("20000"));
+        long productId = catalog.save(admin, "products", null, fields, "", List.of());
+        long receiptId =
+                inventory.saveReceipt(
+                        im,
+                        null,
+                        1,
+                        LocalDate.now(),
+                        List.of(
+                                new InventoryService.ReceiptLine(
+                                        productId,
+                                        n("20"),
+                                        n("20"),
+                                        n("2"),
+                                        n("15000"),
+                                        "MILK",
+                                        null,
+                                        LocalDate.now().plusDays(14))));
+        inventory.confirmReceipt(im, receiptId);
+        assertEquals(0, n("18").compareTo(stock(productId)));
+        catalog.save(
+                sm,
+                "promotions",
+                null,
+                Map.of(
+                        "name",
+                        "Milk 10%",
+                        "discount_type",
+                        "PERCENT",
+                        "discount_value",
+                        n("10"),
+                        "min_quantity",
+                        n("1"),
+                        "starts_at",
+                        LocalDateTime.now().minusDays(1),
+                        "ends_at",
+                        LocalDateTime.now().plusDays(1),
+                        "status",
+                        "ACTIVE"),
+                "",
+                List.of(productId));
+        long invoice = sale(productId, "3");
+        assertEquals(
+                0,
+                n("54000")
+                        .compareTo(
+                                decimal(
+                                        sales.invoiceLines(sp, invoice)
+                                                .getFirst()
+                                                .get("net_amount"))));
+        long slip = sales.saveReturn(sp, null, line(invoice), n("1"), "Trả nguyên hộp", "SELLABLE");
+        assertEquals(0, n("18000").compareTo(sales.confirmReturn(sp, slip)));
+        assertEquals(0, n("16").compareTo(stock(productId)));
+        assertEquals(
+                0,
+                n("2").compareTo(
+                                decimal(
+                                        reports.report(sm, "best", filter(productId, 1L))
+                                                .getFirst()
+                                                .get("value"))));
+        assertEquals(
+                0,
+                n("36000")
+                        .compareTo(
+                                decimal(
+                                        reports.report(sm, "revenue", filter(productId, 1L))
+                                                .getFirst()
+                                                .get("value"))));
+    }
+
+    @Test
+    void legacyPriceTimestampKeepsItsEffectiveMeaningAfterUpgrade() {
+        db.read(
+                dao -> {
+                    dao.run("UPDATE price_history SET changed_at=effective_at");
+                    dao.run("ALTER TABLE price_history DROP COLUMN effective_at");
+                    return null;
+                });
+        db.initialize();
+        db.initialize();
+        var rows = reports.report(admin, "price", filter(1L, null));
+        assertNull(rows.getFirst().get("changed_at"));
+        assertNotNull(rows.getFirst().get("effective_at"));
+        LocalDateTime future = LocalDateTime.now().plusDays(1).withNano(0);
+        catalog.changePrice(admin, 1, n("38000"), future);
+        var latest = reports.report(admin, "price", filter(1L, null)).getLast();
+        assertEquals(future, ((java.sql.Timestamp) latest.get("effective_at")).toLocalDateTime());
+        assertTrue(
+                ((java.sql.Timestamp) latest.get("changed_at")).toLocalDateTime().isBefore(future));
     }
 }

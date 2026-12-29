@@ -18,11 +18,6 @@ import javafx.fxml.FXML;
 import javafx.geometry.Insets;
 import javafx.print.PrinterJob;
 import javafx.scene.Node;
-import javafx.scene.chart.BarChart;
-import javafx.scene.chart.CategoryAxis;
-import javafx.scene.chart.LineChart;
-import javafx.scene.chart.NumberAxis;
-import javafx.scene.chart.XYChart;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -71,6 +66,7 @@ public final class MainController {
     private Stage stage;
     private Session session;
     private VBox navigation;
+    private final Map<String, Button> routes = new LinkedHashMap<>();
     private final List<CartItem> cart = new ArrayList<>();
     private final Map<String, String> labels = new LinkedHashMap<>();
 
@@ -146,13 +142,22 @@ public final class MainController {
             {"purchase_value", "Giá trị nhập VND"},
             {"receipt_count", "Số phiếu"},
             {"condition", "Phân loại"},
-            {"changed_at", "Hiệu lực từ"},
+            {"changed_at", "Thời điểm ghi"},
+            {"effective_at", "Hiệu lực từ"},
+            {"created_at", "Ngày tạo"},
+            {"updated_at", "Cập nhật"},
+            {"confirmed_at", "Ngày xác nhận"},
+            {"supplier_lot", "Lô nhà cung cấp"},
+            {"promotion_code", "Mã khuyến mãi"},
+            {"eligible_products", "Sản phẩm áp dụng"},
             {"old_price", "Giá cũ"},
             {"new_price", "Giá mới"}
         };
         for (var pair : translations) {
             labels.put(pair[0], pair[1]);
         }
+        labels.put("sales_amount", "Doanh số (₫)");
+        labels.put("refund", "Hoàn tiền (₫)");
         labels.put("role", "Vai trò");
         for (var spec : EntitySpec.all()) {
             for (var field : spec.fields()) {
@@ -163,6 +168,9 @@ public final class MainController {
     }
 
     private void login() {
+        if (session != null) {
+            session.end();
+        }
         session = null;
         cart.clear();
         root.setLeft(null);
@@ -186,18 +194,23 @@ public final class MainController {
     }
 
     private void shell() {
-        navigation = new VBox();
-        navigation.getStyleClass().add("sidebar");
-        navigation
-                .getChildren()
-                .addAll(label("NOVA Smart", "brand"), label("RETAIL WORKSPACE", "brand-sub"));
+        routes.clear();
+        navigation = new VBox(3);
+        VBox sidebar = new VBox(12);
+        sidebar.getStyleClass().add("sidebar");
+        Label brand = label("NOVA Smart", "brand");
+        Label role = label(roleName(), "brand-sub");
+        VBox brandBox = new VBox(2, brand, role);
+        sidebar.getChildren().add(brandBox);
         nav("Tổng quan", this::home);
+        navSection("Nghiệp vụ");
         switch (session.role()) {
             case "AD" -> {
                 nav("Sản phẩm", () -> catalogPage("products"));
                 nav("Danh mục", () -> catalogPage("categories"));
                 nav("Đơn vị tính", () -> catalogPage("units"));
                 nav("Tài khoản & phân quyền", () -> catalogPage("users"));
+                navSection("Phân tích");
                 nav("Biến động giá", () -> reportPage("price"));
             }
             case "IM" -> {
@@ -206,9 +219,11 @@ public final class MainController {
                 nav("Nhà cung cấp", () -> catalogPage("suppliers"));
                 nav("Kiểm kê kho", this::countPage);
                 nav("Lịch sử biến động", this::movementPage);
+                navSection("Phân tích");
                 nav("Chất lượng nhà cung cấp", () -> reportPage("damage"));
                 nav("Nhập hàng theo lô", () -> reportPage("received"));
                 nav("Lịch sử nhận hàng", () -> reportPage("supplier"));
+                nav("Mức tồn kho", () -> reportPage("stock"));
                 nav("Cảnh báo hạn dùng", () -> reportPage("expiry"));
             }
             case "SP" -> {
@@ -218,32 +233,30 @@ public final class MainController {
             }
             case "SM" -> {
                 nav("Chương trình khuyến mãi", () -> catalogPage("promotions"));
+                navSection("Phân tích");
+                nav("Doanh thu ròng", () -> reportPage("revenue"));
                 nav("Sản phẩm bán chạy", () -> reportPage("best"));
             }
             default -> throw new IllegalStateException("Vai trò không hợp lệ.");
         }
-        Region spacer = new Region();
-        VBox.setVgrow(spacer, Priority.ALWAYS);
-        navigation.getChildren().add(spacer);
-        Label identity = label(session.fullName() + "\n" + roleName(), "brand-sub");
+        ScrollPane menu = new ScrollPane(navigation);
+        menu.setFitToWidth(true);
+        menu.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        menu.getStyleClass().add("nav-scroll");
+        VBox.setVgrow(menu, Priority.ALWAYS);
+        Label identity = label(session.fullName(), "identity");
         identity.setWrapText(true);
-        navigation.getChildren().addAll(identity, button("Đăng xuất", "", this::login));
-        root.setLeft(
-                new ScrollPane(navigation) {
-                    {
-                        setFitToWidth(true);
-                        setFitToHeight(true);
-                        setHbarPolicy(ScrollBarPolicy.NEVER);
-                        setStyle("-fx-background-color: #0d2b50;");
-                    }
-                });
-        root.setBottom(
-                label(
-                        database.isLocal()
-                                ? "  CSDL cục bộ · Dữ liệu được lưu trong thư mục data/"
-                                : "  MySQL · Dữ liệu cửa hàng",
-                        "muted"));
-        home();
+        sidebar.getChildren()
+                .addAll(
+                        menu,
+                        new VBox(2, identity, label(session.username(), "brand-sub")),
+                        button("Đăng xuất", "logout", this::login));
+        root.setLeft(sidebar);
+        routes.get("Tổng quan").fire();
+    }
+
+    private void navSection(String title) {
+        navigation.getChildren().add(label(title.toUpperCase(java.util.Locale.ROOT), "nav-group"));
     }
 
     private String roleName() {
@@ -256,18 +269,22 @@ public final class MainController {
     }
 
     private void nav(String title, Runnable action) {
-        navigation
-                .getChildren()
-                .add(
-                        button(
-                                title,
-                                "",
-                                () -> {
-                                    for (Node n : navigation.getChildren()) {
-                                        n.getStyleClass().remove("active");
-                                    }
-                                    safe(action);
-                                }));
+        Button link =
+                button(
+                        title,
+                        "",
+                        () -> {
+                            selectRoute(title);
+                            action.run();
+                        });
+        routes.put(title, link);
+        navigation.getChildren().add(link);
+    }
+
+    private void selectRoute(String title) {
+        routes.values().forEach(link -> link.getStyleClass().remove("active"));
+        Button selected = routes.get(title);
+        if (selected != null) selected.getStyleClass().add("active");
     }
 
     private VBox page(String title, String description) {
@@ -289,54 +306,58 @@ public final class MainController {
                 page(
                         "Xin chào, " + session.fullName(),
                         "Không gian làm việc · " + roleName() + " · " + LocalDate.now());
-        HBox cards = new HBox(18);
-        String[][] entries =
+        String[] shortcuts =
                 switch (session.role()) {
                     case "AD" ->
-                            new String[][] {
-                                {"Quản trị dữ liệu", "Sản phẩm, danh mục, đơn vị, tài khoản"},
-                                {"Giá bán theo thời điểm", "Lưu lịch sử và giữ nguyên giá hóa đơn"}
-                            };
+                            new String[] {"Sản phẩm", "Tài khoản & phân quyền", "Biến động giá"};
                     case "IM" ->
-                            new String[][] {
-                                {
-                                    "Kiểm soát tồn theo lô",
-                                    "Nhập kho, kiểm kê, hàng hỏng và hạn dùng"
-                                },
-                                {"Bốn báo cáo kho", "Chất lượng, nhận hàng và cảnh báo hết hạn"}
-                            };
+                            new String[] {"Phiếu nhập hàng", "Mức tồn kho", "Cảnh báo hạn dùng"};
                     case "SP" ->
-                            new String[][] {
-                                {"Bán hàng tại quầy", "Tìm mã vạch, áp dụng ưu đãi và thanh toán"},
-                                {"Chăm sóc sau bán", "Tra hóa đơn, hủy hợp lệ và hoàn tiền"}
-                            };
+                            new String[] {"Bán hàng tại quầy", "Hóa đơn", "Trả hàng & hoàn tiền"};
                     default ->
-                            new String[][] {
-                                {"Chương trình khuyến mãi", "Giảm theo phần trăm hoặc số tiền"},
-                                {"Theo dõi bán chạy", "Số bán ròng sau trả hàng theo đơn vị"}
+                            new String[] {
+                                "Chương trình khuyến mãi", "Sản phẩm bán chạy", "Doanh thu ròng"
                             };
                 };
-        for (var entry : entries) {
-            VBox card = new VBox(12, label(entry[0], "header"), label(entry[1], "muted"));
-            card.getStyleClass().add("card");
-            HBox.setHgrow(card, Priority.ALWAYS);
-            cards.getChildren().add(card);
+        HBox cards = new HBox(12);
+        for (String title : shortcuts) {
+            Button link = button(title + "  →", "shortcut", routes.get(title)::fire);
+            link.setMaxWidth(Double.MAX_VALUE);
+            link.setWrapText(true);
+            HBox.setHgrow(link, Priority.ALWAYS);
+            cards.getChildren().add(link);
         }
-        Label tip =
-                new Label(
-                        "Chọn chức năng ở thanh bên để bắt đầu.\n\n"
-                            + "Phiếu nháp chưa thay đổi tồn kho. Xác nhận phiếu hoặc hoàn tất thanh"
-                            + " toán để ghi nhận giao dịch.\n"
-                            + "Dữ liệu có lịch sử được giữ lại; tài khoản hoặc danh mục sẽ được"
-                            + " khóa/ngừng hoạt động khi cần.");
-        tip.setWrapText(true);
-        tip.getStyleClass().add("card");
-        page.getChildren().addAll(cards, tip);
+        var recent =
+                switch (session.role()) {
+                    case "AD" -> catalog.list(session, "products");
+                    case "IM" -> inventory.receipts(session);
+                    case "SP" -> sales.invoices(session);
+                    default -> catalog.list(session, "promotions");
+                };
+        String heading =
+                switch (session.role()) {
+                    case "AD" -> "Sản phẩm mới nhất";
+                    case "IM" -> "Phiếu nhập gần đây";
+                    case "SP" -> "Hóa đơn gần đây";
+                    default -> "Chương trình khuyến mãi";
+                };
+        var list = table(recent.stream().limit(8).toList());
+        String hint =
+                switch (session.role()) {
+                    case "AD" ->
+                            "Giá bán mới có hiệu lực từ thời điểm đã chọn. Hóa đơn đã phát hành giữ"
+                                    + " nguyên giá.";
+                    case "IM" -> "Xác nhận phiếu nhập để ghi số lượng nhận tốt vào tồn kho.";
+                    case "SP" -> "Mở hóa đơn và chọn dòng sản phẩm khi khách cần trả hàng.";
+                    default -> "Doanh thu ròng trừ khoản hoàn tiền vào kỳ xác nhận phiếu trả.";
+                };
+        page.getChildren()
+                .addAll(cards, label(heading, "section-title"), list, label(hint, "hint"));
     }
 
     private TableView<Map<String, Object>> table(List<Map<String, Object>> rows) {
         TableView<Map<String, Object>> table = new TableView<>();
-        table.setPlaceholder(label("Chưa có dữ liệu phù hợp", "muted"));
+        table.setPlaceholder(label("Chưa có bản ghi phù hợp", "muted"));
         table.setColumnResizePolicy(TableView.UNCONSTRAINED_RESIZE_POLICY);
         if (!rows.isEmpty()) {
             var keys = new ArrayList<>(rows.getFirst().keySet());
@@ -373,7 +394,7 @@ public final class MainController {
                 TableColumn<Map<String, Object>, String> column =
                         new TableColumn<>(labels.getOrDefault(key, key));
                 column.setCellValueFactory(
-                        cell -> new ReadOnlyStringWrapper(format(cell.getValue().get(key))));
+                        cell -> new ReadOnlyStringWrapper(display(key, cell.getValue().get(key))));
                 column.setPrefWidth(
                         key.equals("name") || key.equals("label")
                                 ? 205
@@ -393,6 +414,24 @@ public final class MainController {
         return table;
     }
 
+    private String display(String key, Object value) {
+        if (value instanceof BigDecimal amount)
+            return java.text.NumberFormat.getNumberInstance(
+                            java.util.Locale.forLanguageTag("vi-VN"))
+                    .format(amount);
+        if (key.equals("status"))
+            return switch (String.valueOf(value)) {
+                case "ACTIVE" -> "Hoạt động";
+                case "INACTIVE", "LOCKED" -> "Ngừng hoạt động";
+                case "COMPLETED" -> "Hoàn tất";
+                case "CANCELLED" -> "Đã hủy";
+                case "DRAFT" -> "Nháp";
+                case "CONFIRMED" -> "Đã xác nhận";
+                default -> format(value);
+            };
+        return format(value);
+    }
+
     private String format(Object value) {
         if (value == null) {
             return "";
@@ -410,7 +449,11 @@ public final class MainController {
         ComboBox<String> field = new ComboBox<>();
         field.getItems().add("Tất cả trường");
         if (!rows.isEmpty()) {
-            field.getItems().addAll(rows.getFirst().keySet());
+            field.getItems()
+                    .addAll(
+                            rows.getFirst().keySet().stream()
+                                    .filter(k -> !k.endsWith("_id") && !k.equals("password_hash"))
+                                    .toList());
         }
         javafx.util.StringConverter<String> fieldNames =
                 new javafx.util.StringConverter<>() {
@@ -522,9 +565,17 @@ public final class MainController {
         from.setOnAction(e -> apply.run());
         to.setOnAction(e -> apply.run());
         search.textProperty().addListener((o, a, b) -> apply.run());
-        VBox controls = new VBox(8, search, new HBox(8, field, exact));
+        FlowPane detail = new FlowPane(8, 8, field, exact);
+        javafx.scene.control.TitledPane advanced =
+                new javafx.scene.control.TitledPane("Lọc chi tiết", detail);
+        advanced.setExpanded(false);
+        advanced.setAnimated(false);
+        advanced.getStyleClass().add("filter-toggle");
+        search.setMaxWidth(Double.MAX_VALUE);
+        VBox controls = new VBox(4, search, advanced);
+        controls.setMaxWidth(350);
         if (!dateField.getItems().isEmpty()) {
-            controls.getChildren().add(new HBox(8, dateField, from, to));
+            detail.getChildren().addAll(dateField, from, to);
         }
         return controls;
     }
@@ -551,13 +602,15 @@ public final class MainController {
                         button("+ Thêm", "primary", () -> editMaster(spec, null)),
                         button("Sửa", "", () -> editMaster(spec, selected(table))),
                         button(
-                                "Xóa / ngừng",
+                                name.equals("users") ? "Khóa tài khoản" : "Xóa / ngừng",
                                 "danger",
                                 () -> {
                                     var row = selected(table);
                                     if (confirm(
-                                            "Xóa bản ghi chưa dùng hoặc ngừng hoạt động bản ghi có"
-                                                    + " lịch sử?")) {
+                                            name.equals("users")
+                                                    ? "Khóa tài khoản đã chọn?"
+                                                    : "Xóa bản ghi chưa dùng hoặc ngừng hoạt động"
+                                                            + " bản ghi có lịch sử?")) {
                                         catalog.delete(session, name, id(row, spec.key()));
                                         catalogPage(name);
                                     }
@@ -574,6 +627,12 @@ public final class MainController {
         }
         if (name.equals("products")) {
             actions.getChildren()
+                    .add(
+                            button(
+                                    "Lịch sử giá",
+                                    "",
+                                    () -> reportPage("price", id(selected(table), "product_id"))));
+            actions.getChildren()
                     .add(button("Đặt giá & hiệu lực", "", () -> priceDialog(selected(table))));
         }
         if (name.equals("users")) {
@@ -586,8 +645,16 @@ public final class MainController {
                                         var row = selected(table);
                                         Form form = new Form("Đặt lại mật khẩu");
                                         form.password("password", "Mật khẩu mới");
+                                        form.password("confirmation", "Nhập lại mật khẩu");
                                         form.show(
                                                 values -> {
+                                                    check(
+                                                            text(values, "password")
+                                                                    .equals(
+                                                                            text(
+                                                                                    values,
+                                                                                    "confirmation")),
+                                                            "Hai mật khẩu chưa khớp.");
                                                     catalog.resetPassword(
                                                             session,
                                                             id(row, "user_id"),
@@ -714,6 +781,8 @@ public final class MainController {
                                 !List.of("Tên", "Số lượng", "Đơn giá", "Giảm giá", "Thành tiền")
                                         .contains(c.getText()));
         cartTable.getColumns().forEach(c -> c.setPrefWidth(c.getText().equals("Tên") ? 175 : 100));
+        productTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        cartTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         VBox left =
                 new VBox(
                         12,
@@ -723,7 +792,7 @@ public final class MainController {
                                 "Thêm sản phẩm đã chọn →",
                                 "primary",
                                 () -> quantityDialog(productTable, false)));
-        VBox right = new VBox(12, label("Giỏ hàng", "header"), cartTable);
+        VBox right = new VBox(12, label("Giỏ hàng", "section-title"), cartTable);
         VBox.setVgrow(cartTable, Priority.ALWAYS);
         HBox cartActions =
                 new HBox(
@@ -786,8 +855,11 @@ public final class MainController {
         right.getChildren()
                 .addAll(
                         cartActions,
-                        label("Thanh toán: " + format(total) + " VND", "metric"),
+                        label("Thanh toán: " + display("net_total", total) + " ₫", "metric"),
                         button("Thanh toán & xuất hóa đơn", "primary", () -> payment(total)));
+        left.getStyleClass().add("pos-panel");
+        right.getStyleClass().add("pos-panel");
+        left.getChildren().add(0, label("Sản phẩm", "section-title"));
         SplitPane split = new SplitPane(left, right);
         split.setDividerPositions(0.5);
         VBox.setVgrow(split, Priority.ALWAYS);
@@ -827,10 +899,11 @@ public final class MainController {
 
     private void payment(BigDecimal total) {
         check(!cart.isEmpty(), "Giỏ hàng đang trống.");
+        String checkoutCode = code("HD");
         Form form = new Form("Thanh toán hóa đơn");
         form.choice("method", "Phương thức", new String[] {"CASH", "CARD"}, "CASH");
         form.text("received", "Tiền nhận (VND)", format(total));
-        form.addNode("Cần thanh toán", label(format(total) + " VND", "metric"));
+        form.addNode("Cần thanh toán", label(display("net_total", total) + " ₫", "metric"));
         form.show(
                 v -> {
                     long invoice =
@@ -838,9 +911,10 @@ public final class MainController {
                                     session,
                                     List.copyOf(cart),
                                     text(v, "method"),
-                                    decimal(v.get("received")));
+                                    decimal(v.get("received")),
+                                    checkoutCode);
                     cart.clear();
-                    invoicePage();
+                    routes.get("Hóa đơn").fire();
                     showInvoice(invoice);
                 });
     }
@@ -990,7 +1064,7 @@ public final class MainController {
                                                 "",
                                                 () -> {
                                                     var slip = selected(table);
-                                                    print("PHIẾU TRẢ HÀNG", slip, List.of(slip));
+                                                    print("PHIẾU TRẢ HÀNG", slip, List.of());
                                                 }))),
                         table,
                         button("Xuất CSV", "", () -> export(table.getItems())));
@@ -1038,6 +1112,19 @@ public final class MainController {
                                         search(table, rows),
                                         button("+ Tạo phiếu", "primary", () -> receiptDialog(null)),
                                         button(
+                                                "Phân tích nhập hàng",
+                                                "",
+                                                () ->
+                                                        reportPage(
+                                                                "supplier",
+                                                                table.getSelectionModel()
+                                                                                        .getSelectedItem()
+                                                                                == null
+                                                                        ? null
+                                                                        : id(
+                                                                                selected(table),
+                                                                                "supplier_id"))),
+                                        button(
                                                 "Xem / Sửa",
                                                 "",
                                                 () -> receiptDialog(selected(table))),
@@ -1070,6 +1157,28 @@ public final class MainController {
     }
 
     private void receiptDialog(Map<String, Object> receipt) {
+        if (receipt != null && !"DRAFT".equals(receipt.get("status"))) {
+            var dialog = new Dialog<Void>();
+            dialog.initOwner(stage);
+            dialog.setTitle("Phiếu nhập " + receipt.get("receipt_code"));
+            var detail = table(inventory.receiptLines(session, id(receipt, "receipt_id")));
+            detail.getColumns().removeIf(c -> c.getText().equals("Dự kiến"));
+            VBox content =
+                    new VBox(
+                            10,
+                            label(
+                                    receipt.get("supplier")
+                                            + " · "
+                                            + receipt.get("receipt_date")
+                                            + " · Đã xác nhận",
+                                    "section-title"),
+                            detail);
+            content.setPrefSize(790, 350);
+            dialog.getDialogPane().setContent(content);
+            dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+            dialog.showAndWait();
+            return;
+        }
         List<InventoryService.ReceiptLine> lines = new ArrayList<>();
         if (receipt != null) {
             for (var line : inventory.receiptLines(session, id(receipt, "receipt_id"))) {
@@ -1124,10 +1233,6 @@ public final class MainController {
                                     lines.remove(index);
                                     replaceTable(table, receiptRows(lines));
                                 })));
-        if (receipt != null && !text(receipt, "status").equals("DRAFT")) {
-            form.addNode(
-                    "Trạng thái", new Label("Đã xác nhận — dữ liệu chỉ đọc; lưu sẽ bị từ chối."));
-        }
         form.show(
                 v -> {
                     inventory.saveReceipt(
@@ -1142,12 +1247,17 @@ public final class MainController {
 
     private List<Map<String, Object>> receiptRows(List<InventoryService.ReceiptLine> lines) {
         List<Map<String, Object>> rows = new ArrayList<>();
+        var productNames = new java.util.HashMap<Long, String>();
+        for (var product : catalog.reportOptions(session, "products")) {
+            productNames.put(id(product, "id"), text(product, "name"));
+        }
         int i = 0;
         for (var line : lines) {
             var row = new LinkedHashMap<String, Object>();
             row.put("index", i++);
             row.put("product_id", line.productId());
-            row.put("planned_qty", line.planned());
+            row.put("name", productNames.get(line.productId()));
+            row.put("accepted_qty", line.delivered().subtract(line.damaged()));
             row.put("delivered_qty", line.delivered());
             row.put("damaged_qty", line.damaged());
             row.put("unit_cost", line.cost());
@@ -1166,7 +1276,6 @@ public final class MainController {
         Form form = new Form("Dòng hàng nhập");
         form.reference(
                 "product", "Sản phẩm", "products", old == null ? null : old.productId(), false);
-        form.text("planned", "Số lượng dự kiến", old == null ? "1" : format(old.planned()));
         form.text("delivered", "Số thực giao", old == null ? "1" : format(old.delivered()));
         form.text("damaged", "Số hỏng", old == null ? "0" : format(old.damaged()));
         form.text("cost", "Đơn giá nhập (VND)", old == null ? "0" : format(old.cost()));
@@ -1178,7 +1287,7 @@ public final class MainController {
                     var line =
                             new InventoryService.ReceiptLine(
                                     Long.parseLong(text(v, "product")),
-                                    decimal(v.get("planned")),
+                                    old == null ? decimal(v.get("delivered")) : old.planned(),
                                     decimal(v.get("delivered")),
                                     decimal(v.get("damaged")),
                                     decimal(v.get("cost")),
@@ -1215,6 +1324,7 @@ public final class MainController {
                                 new HBox(
                                         10,
                                         search(table, rows),
+                                        button("Mức tồn kho", "", () -> reportPage("stock")),
                                         button(
                                                 "Kiểm kê lô",
                                                 "primary",
@@ -1359,114 +1469,203 @@ public final class MainController {
         reportPage(kind, null);
     }
 
-    private void reportPage(String kind, Long chosenSupplier) {
+    private void reportPage(String kind, Long selection) {
         String title =
                 switch (kind) {
-                    case "price" -> "Biến động giá sản phẩm";
+                    case "price" -> "Biến động giá";
                     case "best" -> "Sản phẩm bán chạy";
+                    case "revenue" -> "Doanh thu ròng";
+                    case "stock" -> "Mức tồn kho";
                     case "damage" -> "Chất lượng nhà cung cấp";
-                    case "received" -> "Nhận hàng theo lô";
+                    case "received" -> "Nhập hàng theo lô";
                     case "supplier" -> "Lịch sử nhận hàng";
-                    default -> "Cảnh báo hạn dùng";
+                    case "expiry" -> "Cảnh báo hạn dùng";
+                    default -> throw new IllegalArgumentException("Báo cáo không hợp lệ.");
                 };
-        VBox page =
-                page(
-                        title,
-                        kind.equals("damage")
-                                ? "Tỷ lệ hỏng = số hỏng / số giao đã kiểm × 100%. Đạt khi ≤ 5%. Các"
-                                        + " đơn vị được tách riêng."
-                                : kind.equals("best")
-                                        ? "Số bán ròng: bán hoàn tất trong kỳ trừ trả xác nhận"
-                                                + " trong kỳ. Chọn đơn vị để so sánh."
-                                        : "Báo cáo lấy từ dữ liệu đã xác nhận. Có thể lọc và xuất"
-                                                + " CSV.");
-        DatePicker from = new DatePicker(LocalDate.now().minusDays(30));
+        selectRoute(title);
+        String description =
+                switch (kind) {
+                    case "price" ->
+                            "Giá đầu kỳ và các lần thay đổi theo thời điểm hiệu lực. Mỗi đường biểu"
+                                    + " diễn một sản phẩm.";
+                    case "best" ->
+                            "Xếp hạng số lượng bán trừ số lượng trả đã xác nhận trong kỳ, theo cùng"
+                                    + " đơn vị.";
+                    case "stock" ->
+                            "So sánh số lượng thực tế với số lượng còn bán được của từng lô.";
+                    case "revenue" ->
+                            "Doanh số hóa đơn hoàn tất trừ tiền hoàn theo ngày xác nhận trả hàng.";
+                    case "damage" ->
+                            "Tỷ lệ hỏng trên số lượng giao đã kiểm. Nhà cung cấp đạt khi tỷ lệ"
+                                    + " không quá 5%.";
+                    case "received" ->
+                            "Số lượng nhận tốt trên phiếu đã xác nhận, theo lô nhập và đơn vị.";
+                    case "supplier" ->
+                            "Số phiếu đã xác nhận và giá trị hàng nhận tốt theo nhà cung cấp.";
+                    default ->
+                            "Các lô còn tồn được phân theo số ngày đến hạn. Hàng đã hết hạn có nhóm"
+                                    + " riêng.";
+                };
+        VBox page = page(title, description);
+        DatePicker from =
+                new DatePicker(
+                        kind.equals("expiry") ? LocalDate.now() : LocalDate.now().minusDays(29));
         DatePicker to = new DatePicker(LocalDate.now());
-        ComboBox<Ref> product = referenceBox("products", null, true);
-        ComboBox<Ref> supplier =
-                List.of("damage", "supplier", "received").contains(kind)
-                        ? referenceBox("suppliers", chosenSupplier, true)
-                        : new ComboBox<>();
-        ComboBox<Ref> unit = referenceBox("units", null, true);
-        ComboBox<Ref> category =
-                kind.equals("best") ? referenceBox("categories", null, true) : new ComboBox<>();
+        ComboBox<Ref> product =
+                reportReference("products", kind.equals("price") ? selection : null);
+        ComboBox<Ref> supplier = new ComboBox<>();
+        ComboBox<Ref> category = new ComboBox<>();
+        ComboBox<Ref> unit = new ComboBox<>();
+        ComboBox<Ref> batch = new ComboBox<>();
         TextField days = new TextField("30");
-        days.setPrefWidth(65);
         TextField top = new TextField("10");
-        top.setPrefWidth(65);
-        FlowPane filters =
-                new FlowPane(
-                        10,
-                        10,
-                        new Label(kind.equals("expiry") ? "Ngày tham chiếu" : "Từ"),
-                        from,
-                        new Label("Đến"),
-                        to,
-                        new Label("Sản phẩm"),
-                        product);
-        if (List.of("damage", "supplier", "received").contains(kind)) {
-            filters.getChildren().addAll(new Label("NCC"), supplier, new Label("Đơn vị"), unit);
+        ComboBox<String> interval =
+                new ComboBox<>(FXCollections.observableArrayList("Ngày", "Tuần", "Tháng"));
+        interval.setValue("Ngày");
+        FlowPane filters = new FlowPane(12, 8);
+        filters.setAlignment(javafx.geometry.Pos.BOTTOM_LEFT);
+        filters.getStyleClass().add("filters");
+        if (!kind.equals("stock")) {
+            filterField(filters, kind.equals("expiry") ? "Ngày tham chiếu" : "Từ ngày", from);
+            filterField(filters, "Đến ngày", to);
         }
-        if (kind.equals("best")) {
-            filters.getChildren()
-                    .addAll(
-                            new Label("Đơn vị"),
-                            unit,
-                            new Label("Danh mục"),
-                            category,
-                            new Label("Top"),
-                            top);
+        filterField(filters, "Sản phẩm", product);
+        if (List.of("damage", "received", "supplier").contains(kind)) {
+            supplier = reportReference("suppliers", selection);
+            filterField(filters, "Nhà cung cấp", supplier);
+        }
+        if (List.of("best", "stock", "revenue").contains(kind)) {
+            category = reportReference("categories", null);
+            filterField(filters, "Danh mục", category);
+        }
+        if (List.of("stock", "received").contains(kind)) {
+            batch = reportReference("batches", null);
+            filterField(filters, "Lô nội bộ", batch);
+        }
+        if (!List.of("price", "revenue").contains(kind)) {
+            unit = reportReference("units", null);
+            filterField(filters, "Đơn vị", unit);
         }
         if (kind.equals("expiry")) {
-            from.setValue(LocalDate.now());
-            filters.getChildren().addAll(new Label("Trong số ngày"), days);
+            to.setDisable(true);
+            Runnable endDate =
+                    () -> {
+                        try {
+                            int horizon = Integer.parseInt(days.getText());
+                            to.setValue(
+                                    horizon < 0 || from.getValue() == null
+                                            ? null
+                                            : from.getValue().plusDays(horizon));
+                        } catch (RuntimeException invalid) {
+                            to.setValue(null);
+                        }
+                    };
+            from.valueProperty().addListener((o, a, b) -> endDate.run());
+            days.textProperty().addListener((o, a, b) -> endDate.run());
+            endDate.run();
+            filterField(filters, "Số ngày tới", days);
         }
-        VBox results = new VBox(12);
+        if (kind.equals("best")) {
+            if (unit.getItems().size() > 1) unit.getSelectionModel().select(1);
+            filterField(filters, "Số sản phẩm", top);
+        }
+        if (kind.equals("revenue")) filterField(filters, "Kỳ báo cáo", interval);
+        var supplierBox = supplier;
+        var categoryBox = category;
+        var unitBox = unit;
+        var batchBox = batch;
+        VBox results = new VBox(8);
         VBox.setVgrow(results, Priority.ALWAYS);
         Button view =
                 button(
                         "Xem báo cáo",
                         "primary",
                         () -> {
-                            var filter =
+                            String period =
+                                    switch (interval.getValue()) {
+                                        case "Tháng" -> "MONTH";
+                                        case "Tuần" -> "WEEK";
+                                        default -> "DAY";
+                                    };
+                            var f =
                                     new ReportService.Filter(
                                             from.getValue(),
                                             to.getValue(),
                                             refId(product),
-                                            refId(supplier),
-                                            refId(unit),
-                                            refId(category),
+                                            refId(supplierBox),
+                                            refId(unitBox),
+                                            refId(categoryBox),
                                             Integer.parseInt(days.getText()),
-                                            Integer.parseInt(top.getText()));
-                            var rows = reports.report(session, kind, filter);
-                            var table = table(rows);
-                            table.setPrefHeight(220);
-                            XYChart<String, Number> chart =
-                                    kind.equals("price")
-                                            ? new LineChart<>(new CategoryAxis(), new NumberAxis())
-                                            : new BarChart<>(new CategoryAxis(), new NumberAxis());
-                            chart.setLegendVisible(false);
-                            chart.setAnimated(false);
-                            chart.setMinHeight(220);
-                            chart.setPrefHeight(280);
-                            XYChart.Series<String, Number> series = new XYChart.Series<>();
-                            for (var row : rows) {
-                                series.getData()
-                                        .add(
-                                                new XYChart.Data<>(
-                                                        text(row, "label"),
-                                                        decimal(row.get("value"))));
+                                            Integer.parseInt(top.getText()),
+                                            refId(batchBox),
+                                            period);
+                            var rows = reports.report(session, kind, f);
+                            var detail = table(rows);
+                            for (var col : detail.getColumns()) {
+                                if (col.getText().equals("Giá trị") && kind.equals("revenue"))
+                                    col.setText("Doanh thu ròng (₫)");
+                                if (col.getText().equals("Nhóm báo cáo") && kind.equals("revenue"))
+                                    col.setText("Đầu kỳ");
                             }
-                            chart.getData().add(series);
-                            results.getChildren()
-                                    .setAll(
-                                            chart,
-                                            table,
-                                            button("Xuất CSV", "", () -> export(rows)));
-                            VBox.setVgrow(table, Priority.ALWAYS);
+                            String summary = rows.size() + " dòng kết quả";
+                            if (kind.equals("revenue")) {
+                                BigDecimal net =
+                                        rows.stream()
+                                                .map(r -> decimal(r.get("value")))
+                                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                                summary =
+                                        "Doanh thu ròng   "
+                                                + java.text.NumberFormat.getInstance(
+                                                                java.util.Locale.forLanguageTag(
+                                                                        "vi-VN"))
+                                                        .format(net)
+                                                + " ₫";
+                            }
+                            Region space = new Region();
+                            HBox.setHgrow(space, Priority.ALWAYS);
+                            Button csv = button("Xuất CSV", "", () -> export(rows));
+                            csv.setDisable(rows.isEmpty());
+                            HBox heading =
+                                    new HBox(12, label(summary, "section-title"), space, csv);
+                            heading.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+                            results.getChildren().setAll(heading);
+                            if (rows.isEmpty()) {
+                                results.getChildren().add(detail);
+                            } else {
+                                var chart = ReportChart.create(kind, rows, f.from());
+                                SplitPane split = new SplitPane(chart, detail);
+                                split.setOrientation(javafx.geometry.Orientation.VERTICAL);
+                                split.setDividerPositions(.55);
+                                VBox.setVgrow(split, Priority.ALWAYS);
+                                results.getChildren().add(split);
+                            }
                         });
         filters.getChildren().add(view);
         page.getChildren().addAll(filters, results);
+        view.fire();
+    }
+
+    private void filterField(FlowPane filters, String name, javafx.scene.control.Control control) {
+        control.setPrefWidth(control instanceof TextField ? 85 : 145);
+        Label caption = label(name, "field-caption");
+        caption.setLabelFor(control);
+        filters.getChildren().add(new VBox(3, caption, control));
+    }
+
+    private ComboBox<Ref> reportReference(String table, Long selected) {
+        ComboBox<Ref> box = new ComboBox<>();
+        box.getItems().add(new Ref(0, "Tất cả"));
+        for (var row : catalog.reportOptions(session, table)) {
+            box.getItems().add(new Ref(id(row, "id"), text(row, "name")));
+        }
+        box.getSelectionModel().selectFirst();
+        if (selected != null) {
+            box.getItems().stream()
+                    .filter(ref -> ref.id == selected)
+                    .findFirst()
+                    .ifPresent(box::setValue);
+        }
+        return box;
     }
 
     private Long refId(ComboBox<Ref> box) {
@@ -1494,7 +1693,7 @@ public final class MainController {
     private record Ref(long id, String name) {
         @Override
         public String toString() {
-            return name + (id == 0 ? "" : " (#" + id + ")");
+            return name;
         }
     }
 
@@ -1513,6 +1712,9 @@ public final class MainController {
 
             dialog.initOwner(stage);
             dialog.setTitle(title);
+            dialog.getDialogPane()
+                    .getStylesheets()
+                    .add(getClass().getResource("/css/main_style.css").toExternalForm());
             dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
             grid.setHgap(16);
             grid.setVgap(12);
@@ -1564,6 +1766,8 @@ public final class MainController {
         void show(Consumer<Map<String, Object>> save) {
             Button ok = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
             ok.setText("Lưu");
+            ok.getStyleClass().add("primary");
+            ((Button) dialog.getDialogPane().lookupButton(ButtonType.CANCEL)).setText("Hủy");
             ok.addEventFilter(
                     javafx.event.ActionEvent.ACTION,
                     event -> {
@@ -1599,12 +1803,19 @@ public final class MainController {
         dialog.showAndWait().ifPresent(v -> safe(() -> work.accept(v)));
     }
 
-    private FlowPane wrap(HBox box) {
-        FlowPane flow = new FlowPane(10, 10);
-        var nodes = new ArrayList<>(box.getChildren());
+    private VBox wrap(HBox box) {
+        var items = new ArrayList<>(box.getChildren());
         box.getChildren().clear();
-        flow.getChildren().addAll(nodes);
-        return flow;
+        VBox toolbar = new VBox(7);
+        toolbar.getStyleClass().add("toolbar");
+        if (!items.isEmpty() && items.getFirst() instanceof VBox searchBox) {
+            items.removeFirst();
+            toolbar.getChildren().add(searchBox);
+        }
+        FlowPane actions = new FlowPane(8, 6);
+        actions.getChildren().addAll(items);
+        toolbar.getChildren().add(actions);
+        return toolbar;
     }
 
     private Button button(String text, String style, Runnable action) {
@@ -1618,6 +1829,7 @@ public final class MainController {
 
     private Label label(String text, String style) {
         Label label = new Label(text);
+        label.setWrapText(true);
         if (!style.isEmpty()) {
             label.getStyleClass().add(style);
         }
@@ -1670,9 +1882,10 @@ public final class MainController {
             return;
         }
         StringBuilder output = new StringBuilder("\ufeff");
-        output.append(csv(new ArrayList<>(rows.getFirst().keySet()))).append('\n');
+        var columns = rows.stream().flatMap(row -> row.keySet().stream()).distinct().toList();
+        output.append(csv(columns)).append('\n');
         for (var row : rows) {
-            output.append(csv(new ArrayList<>(row.values()))).append('\n');
+            output.append(csv(columns.stream().map(row::get).toList())).append('\n');
         }
         try {
             Files.writeString(file.toPath(), output, StandardCharsets.UTF_8);
@@ -1717,7 +1930,7 @@ public final class MainController {
                         .append('\n');
             }
         }
-        text.append("\nCHI TIẾT\n");
+        if (!rows.isEmpty()) text.append("\nCHI TIẾT\n");
         for (var row : rows) {
             text.append(row.getOrDefault("name", ""))
                     .append(" | SL ")

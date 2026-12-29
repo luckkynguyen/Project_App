@@ -379,9 +379,11 @@ class AcceptanceCriteriaTest {
                 case 60 -> {
                     var rows = f.reports.report(f.admin, "price", f.filter(3L, null));
                     assertFalse(rows.isEmpty());
-                    assertThrows(
-                            IllegalArgumentException.class,
-                            () -> f.reports.report(f.admin, "price", f.filter(null, null)));
+                    var all = f.reports.report(f.admin, "price", f.filter(null, null));
+                    assertTrue(all.stream().allMatch(row -> row.containsKey("product_code")));
+                    assertTrue(
+                            all.stream().map(row -> row.get("product_code")).distinct().count()
+                                    > 1);
                 }
                 default -> fail("Unknown criterion");
             }

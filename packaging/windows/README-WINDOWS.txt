@@ -1,4 +1,4 @@
-NOVA Smart 1.0.0 - Windows 10/11 x64
+NOVA Smart 1.1.0 - Windows 10/11 x64
 
 Launch NOVA Smart from the desktop or Start menu.
 Java 21 and JavaFX for Windows are bundled. No separate Java installation is needed.

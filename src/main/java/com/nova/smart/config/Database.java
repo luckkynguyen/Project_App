@@ -113,6 +113,7 @@ public final class Database {
                             throw new IllegalStateException("Khởi tạo CSDL thất bại", error);
                         }
                     }
+                    dao.ensurePriceHistoryTimes();
                     return null;
                 });
         tx(

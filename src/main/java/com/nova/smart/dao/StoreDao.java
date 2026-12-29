@@ -17,6 +17,29 @@ public final class StoreDao {
         this.connection = connection;
     }
 
+    /** Older databases stored the effective timestamp in changed_at. */
+    public void ensurePriceHistoryTimes() {
+        if (hasEffectiveTime()) return;
+        try {
+            run("ALTER TABLE price_history ADD COLUMN effective_at TIMESTAMP(3) NULL");
+        } catch (RuntimeException failure) {
+            if (!hasEffectiveTime()) throw failure;
+        }
+    }
+
+    private boolean hasEffectiveTime() {
+        try (var statement = connection.prepareStatement("SELECT * FROM price_history WHERE 1=0");
+                var result = statement.executeQuery()) {
+            var meta = result.getMetaData();
+            for (int i = 1; i <= meta.getColumnCount(); i++) {
+                if ("effective_at".equalsIgnoreCase(meta.getColumnName(i))) return true;
+            }
+            return false;
+        } catch (java.sql.SQLException failure) {
+            throw new IllegalStateException("Không đọc được cấu trúc lịch sử giá.", failure);
+        }
+    }
+
     public List<Map<String, Object>> list(String sql, Object... values) {
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             bind(statement, values);
@@ -75,14 +98,34 @@ public final class StoreDao {
         if (spec.table().equals("products")) {
             return list(
                     "SELECT p.*,c.name AS category,u.name AS unit FROM products p JOIN categories c"
-                        + " ON c.category_id=p.category_id JOIN units u ON u.unit_id=p.unit_id"
-                        + " ORDER BY p.product_id DESC");
+                            + " ON c.category_id=p.category_id JOIN units u ON u.unit_id=p.unit_id"
+                            + " ORDER BY p.product_id DESC");
         }
         if (spec.table().equals("users")) {
             return list(
                     "SELECT u.user_id,u.username,u.full_name,u.role_id,u.status,r.role_name AS role"
-                        + " FROM users u JOIN roles r ON r.role_id=u.role_id ORDER BY u.user_id"
-                        + " DESC");
+                            + " FROM users u JOIN roles r ON r.role_id=u.role_id ORDER BY u.user_id"
+                            + " DESC");
+        }
+        if (spec.table().equals("promotions")) {
+            var offers = list("SELECT * FROM promotions ORDER BY promotion_id DESC");
+            var products =
+                    list(
+                            "SELECT pp.promotion_id,p.name FROM promotion_products pp JOIN products"
+                                + " p ON p.product_id=pp.product_id ORDER BY p.name");
+            for (var offer : offers) {
+                offer.put("promotion_code", String.format("PR%03d", offer.get("promotion_id")));
+                offer.put(
+                        "eligible_products",
+                        products.stream()
+                                .filter(
+                                        row ->
+                                                row.get("promotion_id")
+                                                        .equals(offer.get("promotion_id")))
+                                .map(row -> row.get("name").toString())
+                                .collect(java.util.stream.Collectors.joining(", ")));
+            }
+            return offers;
         }
         String columns =
                 spec.key()
@@ -182,6 +225,23 @@ public final class StoreDao {
                         + (table.equals("roles") ? "" : " WHERE status='ACTIVE'")
                         + " ORDER BY "
                         + key);
+    }
+
+    public List<Map<String, Object>> reportOptions(String table) {
+        String query =
+                switch (table) {
+                    case "suppliers" ->
+                            "SELECT supplier_id AS id,name FROM suppliers ORDER BY name";
+                    case "products" -> "SELECT product_id AS id,name FROM products ORDER BY name";
+                    case "units" -> "SELECT unit_id AS id,name FROM units ORDER BY unit_id";
+                    case "categories" ->
+                            "SELECT category_id AS id,name FROM categories ORDER BY name";
+                    case "batches" ->
+                            "SELECT batch_id AS id,batch_code AS name FROM batches ORDER BY"
+                                    + " batch_code";
+                    default -> throw new IllegalArgumentException("Bộ lọc không hợp lệ.");
+                };
+        return list(query);
     }
 
     public Map<String, Object> findDocument(String table, String key, long id) {

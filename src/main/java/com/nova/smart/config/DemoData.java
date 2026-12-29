@@ -72,8 +72,8 @@ final class DemoData {
                             prices[i]);
             dao.run(
                     "INSERT INTO"
-                            + " price_history(product_id,changed_by,old_price,new_price,changed_at)"
-                            + " VALUES (?,1,NULL,?,?)",
+                        + " price_history(product_id,changed_by,old_price,new_price,effective_at)"
+                        + " VALUES (?,1,NULL,?,?)",
                     product,
                     prices[i],
                     LocalDateTime.now().minusDays(30));

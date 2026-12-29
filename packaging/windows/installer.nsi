@@ -7,9 +7,9 @@ Unicode true
  !define PAYLOAD "payload"
 !endif
 !ifndef OUTPUT
- !define OUTPUT "NOVA-Smart-Setup-1.0.0-Windows-x64.exe"
+ !define OUTPUT "NOVA-Smart-Setup-1.1.0-Windows-x64.exe"
 !endif
-Name "NOVA Smart 1.0.0"
+Name "NOVA Smart 1.1.0"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\NOVA Smart"
 InstallDirRegKey HKCU "Software\NOVA Smart" "InstallDir"
@@ -19,10 +19,10 @@ SetCompressorDictSize 32
 BrandingText "NOVA Smart - Sales and Inventory"
 Icon "nova.ico"
 UninstallIcon "nova.ico"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey /LANG=1033 "ProductName" "NOVA Smart"
 VIAddVersionKey /LANG=1033 "FileDescription" "NOVA Smart Windows x64 Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "1.0.0"
+VIAddVersionKey /LANG=1033 "FileVersion" "1.1.0"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "NOVA Retail"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\NOVA Smart.exe"
@@ -72,7 +72,7 @@ Section "NOVA Smart" MainSection
  CreateShortCut "$DESKTOP\NOVA Smart.lnk" "$INSTDIR\NOVA Smart.exe"
  WriteRegStr HKCU "Software\NOVA Smart" "InstallDir" "$INSTDIR"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NOVA Smart" "DisplayName" "NOVA Smart"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NOVA Smart" "DisplayVersion" "1.0.0"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NOVA Smart" "DisplayVersion" "1.1.0"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NOVA Smart" "Publisher" "NOVA Retail"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NOVA Smart" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NOVA Smart" "DisplayIcon" "$INSTDIR\NOVA Smart.exe"

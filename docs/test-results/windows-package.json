@@ -9,8 +9,8 @@
     "Application JAR matches previously tested source build exactly",
     "NSIS Windows bootstrap PE and embedded installer CRC verified"
   ],
-  "installer_sha256": "2ee300f1bd6c16f09c72fc7a3264bb940631bce3ee3116034981cff377fcb2e9",
-  "installer_bytes": 42128834,
+  "installer_sha256": "482e056c124d82016c1ca61d70169b8328185304de9015a936b0590db26ee481",
+  "installer_bytes": 42144808,
   "limitations": [
     "Cross-compiled on macOS; Windows install/uninstall/runtime not executed in this session",
     "NSIS bootstrap is 32-bit for Windows compatibility; bundled JVM and JavaFX are 64-bit",

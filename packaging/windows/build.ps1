@@ -23,7 +23,7 @@ Expand-Archive -Path $runtimeZip -DestinationPath $runtimeExtract
 $runtime = Get-ChildItem $runtimeExtract -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'bin/javaw.exe') } | Select-Object -First 1
 if (-not $runtime) { throw 'Windows runtime archive layout is not recognized.' }
 Copy-Item $runtime.FullName (Join-Path $payload 'runtime') -Recurse
-Copy-Item 'target/nova-smart-1.0.0.jar' $app
+Copy-Item 'target/nova-smart-1.1.0.jar' $app
 Get-ChildItem 'lib/*.jar' | Where-Object { $_.Name -notlike 'javafx-*' } | Copy-Item -Destination $app
 foreach ($module in @('base', 'graphics', 'controls', 'fxml')) {
     $dependency = $dependencies.javafx.$module
@@ -35,7 +35,7 @@ $launcher = Join-Path $payload 'NOVA Smart.exe'
 & $makensis "/DOUTPUT=$launcher" (Join-Path $PSScriptRoot 'launcher.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
 New-Item -ItemType Directory -Force 'dist' | Out-Null
-$outputFile = Join-Path $projectRoot 'dist/NOVA-Smart-Setup-1.0.0-Windows-x64.exe'
+$outputFile = Join-Path $projectRoot 'dist/NOVA-Smart-Setup-1.1.0-Windows-x64.exe'
 & $makensis "/DPAYLOAD=$payload" "/DOUTPUT=$outputFile" (Join-Path $PSScriptRoot 'installer.nsi')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 Write-Host "Built: $outputFile"

@@ -9,10 +9,10 @@ Icon "nova.ico"
 RequestExecutionLevel user
 SilentInstall silent
 AutoCloseWindow true
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey /LANG=1033 "ProductName" "NOVA Smart"
 VIAddVersionKey /LANG=1033 "FileDescription" "NOVA Smart desktop launcher"
-VIAddVersionKey /LANG=1033 "FileVersion" "1.0.0"
+VIAddVersionKey /LANG=1033 "FileVersion" "1.1.0"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "NOVA Retail"
 Section
  IfFileExists "$EXEDIR\runtime\bin\javaw.exe" runtime_ok
@@ -28,7 +28,7 @@ Section
  ${EndIf}
  SetOutPath "$LOCALAPPDATA\NOVA Smart"
  ClearErrors
- ExecWait '"$EXEDIR\runtime\bin\javaw.exe" -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Ho_Chi_Minh -Dnova.packaged=true -cp "$EXEDIR\app\*" com.nova.smart.Launcher' $0
+ ExecWait '"$EXEDIR\runtime\bin\javaw.exe" -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Ho_Chi_Minh -Dnova.packaged=true -cp "$EXEDIR\app\nova-smart-1.1.0.jar;$EXEDIR\app\*" com.nova.smart.Launcher' $0
  ${If} ${Errors}
   MessageBox MB_OK|MB_ICONSTOP "Cannot start NOVA Smart. Run Diagnose-NOVA.cmd in the installation folder."
  ${ElseIf} $0 != 0

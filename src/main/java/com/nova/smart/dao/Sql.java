@@ -4,28 +4,69 @@ package com.nova.smart.dao;
 public final class Sql {
     private Sql() {}
 
+    public static final String PRICE_PRODUCTS =
+            "SELECT product_id,product_code,name FROM products WHERE (? IS NULL OR product_id=?)"
+                    + " ORDER BY product_code";
+    public static final String CHECKOUT_BY_CODE =
+            "SELECT invoice_id,cashier_id FROM invoices WHERE invoice_code=?";
+    private static final String PRICE_RECORDS =
+            """
+            SELECT COALESCE(h.effective_at,h.changed_at) AS effective_at,
+                   CASE WHEN h.effective_at IS NULL THEN NULL ELSE h.changed_at END AS changed_at,
+                   h.old_price,h.new_price,u.full_name
+              FROM price_history h JOIN users u ON u.user_id=h.changed_by WHERE h.product_id=?
+            """;
     public static final String SELECT_PRICE_HISTORY_1 =
-            "SELECT changed_at,new_price,old_price,changed_by FROM price_history WHERE product_id=?"
-                    + " AND changed_at<=? ORDER BY changed_at DESC,price_history_id DESC LIMIT 1";
+            PRICE_RECORDS
+                    + " AND COALESCE(h.effective_at,h.changed_at)<=? ORDER BY effective_at"
+                    + " DESC,h.price_history_id DESC LIMIT 1";
     public static final String SELECT_PRICE_HISTORY_2 =
-            "SELECT h.changed_at,h.old_price,h.new_price,u.full_name FROM price_history h JOIN"
-                    + " users u ON u.user_id=h.changed_by WHERE product_id=? AND changed_at>? AND"
-                    + " changed_at<? ORDER BY changed_at,price_history_id";
+            PRICE_RECORDS
+                    + " AND COALESCE(h.effective_at,h.changed_at)>? AND"
+                    + " COALESCE(h.effective_at,h.changed_at)<? ORDER BY"
+                    + " effective_at,h.price_history_id";
+
+    // Sales and refunds belong to the dates on which each was posted.
+    private static final String POSTED_SALES =
+            """
+            SELECT l.product_id, i.sold_at AS posted_at, l.quantity AS sold_qty,
+                   l.net_amount AS sales_amount, 0 AS refund
+              FROM invoice_lines l JOIN invoices i ON i.invoice_id=l.invoice_id
+             WHERE i.status='COMPLETED' AND i.sold_at>=? AND i.sold_at<?
+            UNION ALL
+            SELECT l.product_id, r.confirmed_at, -r.quantity, 0, r.refund_amount
+              FROM item_returns r JOIN invoice_lines l ON l.invoice_line_id=r.invoice_line_id
+              JOIN invoices i ON i.invoice_id=l.invoice_id
+             WHERE i.status='COMPLETED' AND r.status='CONFIRMED'
+               AND r.confirmed_at>=? AND r.confirmed_at<?
+            """;
+
     public static final String SELECT_INVOICE_LINES_3 =
-            "SELECT p.product_id,p.category_id,p.name,u.name AS unit,COALESCE((SELECT"
-                    + " SUM(l.quantity) FROM invoice_lines l JOIN invoices i ON"
-                    + " i.invoice_id=l.invoice_id WHERE l.product_id=p.product_id AND"
-                    + " i.status='COMPLETED' AND i.sold_at>=? AND i.sold_at<?),0)-COALESCE((SELECT"
-                    + " SUM(r.quantity) FROM item_returns r JOIN invoice_lines l ON"
-                    + " l.invoice_line_id=r.invoice_line_id JOIN invoices i ON"
-                    + " i.invoice_id=l.invoice_id WHERE l.product_id=p.product_id AND"
-                    + " r.status='CONFIRMED' AND i.status='COMPLETED' AND r.confirmed_at>=? AND"
-                    + " r.confirmed_at<?),0) AS `value` FROM products p JOIN units u ON"
-                    + " u.unit_id=p.unit_id WHERE p.unit_id=?";
+            """
+            SELECT p.product_id,p.category_id,p.name,u.name AS unit,SUM(e.sold_qty) AS `value`
+              FROM ("""
+                    + POSTED_SALES
+                    + """
+  ) e JOIN products p ON p.product_id=e.product_id JOIN units u ON u.unit_id=p.unit_id
+ WHERE p.unit_id=? GROUP BY p.product_id,p.category_id,p.name,u.name ORDER BY p.product_id
+""";
+
+    public static final String DAILY_REVENUE =
+            """
+            SELECT CAST(e.posted_at AS DATE) AS report_date,
+                   SUM(e.sales_amount) AS sales_amount, SUM(e.refund) AS refund
+              FROM ("""
+                    + POSTED_SALES
+                    + """
+                        ) e JOIN products p ON p.product_id=e.product_id
+                       WHERE (? IS NULL OR p.product_id=?) AND (? IS NULL OR p.category_id=?)
+                       GROUP BY CAST(e.posted_at AS DATE) ORDER BY report_date
+                      """;
+
     public static final String SELECT_STOCK_RECEIPTS_4 =
             "SELECT r.receipt_id,r.receipt_code,r.receipt_date,r.supplier_id,s.name AS"
                 + " supplier,l.product_id,p.name AS product,u.name AS"
-                + " unit,u.unit_id,l.delivered_qty,l.damaged_qty,l.accepted_qty,l.unit_cost,b.batch_code"
+                + " unit,u.unit_id,l.delivered_qty,l.damaged_qty,l.accepted_qty,l.unit_cost,b.batch_id,b.batch_code"
                 + " FROM stock_receipts r JOIN suppliers s ON s.supplier_id=r.supplier_id JOIN"
                 + " stock_receipt_lines l ON l.receipt_id=r.receipt_id JOIN products p ON"
                 + " p.product_id=l.product_id JOIN units u ON u.unit_id=p.unit_id LEFT JOIN batches"
@@ -37,8 +78,9 @@ public final class Sql {
                     + " unit,u.quantity_type,p.current_price FROM products p JOIN units u ON"
                     + " u.unit_id=p.unit_id WHERE p.status='ACTIVE' ORDER BY p.name";
     public static final String SELECT_PRICE_HISTORY_7 =
-            "SELECT new_price FROM price_history WHERE product_id=? AND changed_at<=? ORDER BY"
-                    + " changed_at DESC,price_history_id DESC LIMIT 1";
+            "SELECT new_price FROM price_history WHERE product_id=? AND"
+                + " COALESCE(effective_at,changed_at)<=? ORDER BY COALESCE(effective_at,changed_at)"
+                + " DESC,price_history_id DESC LIMIT 1";
     public static final String SELECT_PRODUCTS_8 =
             "SELECT current_price FROM products WHERE product_id=?";
     public static final String SELECT_BATCHES_9 =
@@ -139,8 +181,9 @@ public final class Sql {
             "SELECT u.status,r.role_code FROM users u JOIN roles r ON u.role_id=r.role_id WHERE"
                     + " user_id=?";
     public static final String SELECT_BATCHES_39 =
-            "SELECT b.batch_id,b.batch_code,p.product_id,p.product_code,p.name,c.name AS"
-                + " category,u.name AS"
+            "SELECT"
+                + " b.batch_id,b.batch_code,p.product_id,p.product_code,p.name,p.category_id,p.unit_id,c.name"
+                + " AS category,u.name AS"
                 + " unit,u.quantity_type,b.supplier_lot,b.manufactured_on,b.expires_on,COALESCE(SUM(m.quantity_delta),0)"
                 + " AS stock,CASE WHEN b.expires_on<CURRENT_DATE THEN 0 ELSE"
                 + " COALESCE(SUM(m.quantity_delta),0) END AS sellable FROM batches b JOIN"
@@ -148,7 +191,7 @@ public final class Sql {
                 + " p.product_id=l.product_id JOIN categories c ON c.category_id=p.category_id JOIN"
                 + " units u ON u.unit_id=p.unit_id LEFT JOIN stock_movements m ON"
                 + " m.batch_id=b.batch_id GROUP BY"
-                + " b.batch_id,b.batch_code,p.product_id,p.product_code,p.name,c.name,u.name,u.quantity_type,b.supplier_lot,b.manufactured_on,b.expires_on"
+                + " b.batch_id,b.batch_code,p.product_id,p.product_code,p.name,p.category_id,p.unit_id,c.name,u.name,u.quantity_type,b.supplier_lot,b.manufactured_on,b.expires_on"
                 + " ORDER BY b.batch_id";
     public static final String SELECT_STOCK_RECEIPTS_40 =
             "SELECT r.receipt_id,r.receipt_code,s.name AS"
@@ -156,8 +199,9 @@ public final class Sql {
                     + " stock_receipts r JOIN suppliers s ON s.supplier_id=r.supplier_id ORDER BY"
                     + " r.receipt_id DESC";
     public static final String SELECT_STOCK_RECEIPT_LINES_41 =
-            "SELECT l.*,p.name FROM stock_receipt_lines l JOIN products p ON"
-                    + " p.product_id=l.product_id WHERE receipt_id=?";
+            "SELECT l.*,p.name,b.batch_code FROM stock_receipt_lines l LEFT JOIN batches b ON"
+                + " b.receipt_line_id=l.receipt_line_id JOIN products p ON"
+                + " p.product_id=l.product_id WHERE receipt_id=?";
     public static final String SELECT_SUPPLIERS_42 =
             "SELECT supplier_id FROM suppliers WHERE supplier_id=? AND status='ACTIVE'";
     public static final String INSERT_STOCK_RECEIPTS_43 =
@@ -241,8 +285,8 @@ public final class Sql {
     public static final String SELECT_PRODUCTS_72 =
             "SELECT current_price FROM products WHERE product_id=? AND status='ACTIVE'";
     public static final String INSERT_PRICE_HISTORY_73 =
-            "INSERT INTO price_history(product_id,changed_by,old_price,new_price,changed_at) VALUES"
-                    + " (?,?,?,?,?)";
+            "INSERT INTO price_history(product_id,changed_by,old_price,new_price,effective_at)"
+                + " VALUES (?,?,?,?,?)";
     public static final String DELETE_PROMOTION_PRODUCTS_74 =
             "DELETE FROM promotion_products WHERE promotion_id=?";
     public static final String INSERT_PROMOTION_PRODUCTS_75 =
@@ -266,8 +310,8 @@ public final class Sql {
     public static final String SELECT_PRODUCTS_84 =
             "SELECT current_price FROM products WHERE product_id=? FOR UPDATE";
     public static final String SELECT_PRICE_HISTORY_85 =
-            "SELECT changed_at FROM price_history WHERE product_id=? ORDER BY changed_at DESC LIMIT"
-                    + " 1";
+            "SELECT COALESCE(effective_at,changed_at) AS effective_at FROM price_history WHERE"
+                + " product_id=? ORDER BY effective_at DESC LIMIT 1";
     public static final String UPDATE_PRODUCTS_86 =
             "UPDATE products SET current_price=? WHERE product_id=?";
     public static final String SELECT_STOCK_RECEIPT_LINES_87 =

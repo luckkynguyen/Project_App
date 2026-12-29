@@ -43,7 +43,7 @@ class UiSmokeTest {
                         Parent view = loader.load();
                         MainController controller = loader.getController();
                         Stage stage = new Stage();
-                        Scene scene = new Scene(view, 1440, 1000);
+                        Scene scene = new Scene(view, 1366, 708);
                         scene.getStylesheets()
                                 .add(App.class.getResource("/css/main_style.css").toExternalForm());
                         stage.setScene(scene);
@@ -77,72 +77,70 @@ class UiSmokeTest {
                         var cart =
                                 (java.util.List<com.nova.smart.model.CartItem>)
                                         cartField.get(controller);
-                        cart.add(
-                                new com.nova.smart.model.CartItem(
-                                        1, new java.math.BigDecimal("2")));
-                        cart.add(new com.nova.smart.model.CartItem(3, java.math.BigDecimal.ONE));
-                        var identity = MainController.class.getDeclaredField("session");
-                        identity.setAccessible(true);
-                        for (String[] scenario :
-                                new String[][] {
-                                    {"admin", "catalogPage", "products"},
-                                    {"admin", "catalogPage", "users"},
-                                    {"admin", "catalogPage", "categories"},
-                                    {"admin", "catalogPage", "units"},
-                                    {"admin", "reportPage", "price"},
-                                    {"inventory", "inventoryPage"},
-                                    {"inventory", "receiptPage"},
-                                    {"inventory", "catalogPage", "suppliers"},
-                                    {"inventory", "countPage"},
-                                    {"inventory", "movementPage"},
-                                    {"inventory", "reportPage", "damage"},
-                                    {"inventory", "reportPage", "received"},
-                                    {"inventory", "reportPage", "supplier"},
-                                    {"inventory", "reportPage", "expiry"},
-                                    {"sales", "posPage"},
-                                    {"sales", "invoicePage"},
-                                    {"sales", "returnPage"},
-                                    {"manager", "catalogPage", "promotions"},
-                                    {"manager", "reportPage", "best"}
-                                }) {
-                            identity.set(
-                                    controller,
-                                    new AuthService(database).login(scenario[0], "Nova@12345"));
-                            var shell = MainController.class.getDeclaredMethod("shell");
-                            shell.setAccessible(true);
-                            shell.invoke(controller);
-                            var method =
-                                    scenario.length == 3
-                                            ? MainController.class.getDeclaredMethod(
-                                                    scenario[1], String.class)
-                                            : MainController.class.getDeclaredMethod(scenario[1]);
-                            method.setAccessible(true);
-                            if (scenario.length == 3) {
-                                method.invoke(controller, scenario[2]);
-                            } else {
-                                method.invoke(controller);
+                        String[][] pages = {
+                            {
+                                "admin",
+                                "Sản phẩm",
+                                "Danh mục",
+                                "Đơn vị tính",
+                                "Tài khoản & phân quyền",
+                                "Biến động giá"
+                            },
+                            {"sales", "Bán hàng tại quầy", "Hóa đơn", "Trả hàng & hoàn tiền"},
+                            {
+                                "inventory",
+                                "Tồn kho & lô hàng",
+                                "Phiếu nhập hàng",
+                                "Nhà cung cấp",
+                                "Kiểm kê kho",
+                                "Lịch sử biến động",
+                                "Chất lượng nhà cung cấp",
+                                "Nhập hàng theo lô",
+                                "Lịch sử nhận hàng",
+                                "Mức tồn kho",
+                                "Cảnh báo hạn dùng"
+                            },
+                            {
+                                "manager",
+                                "Chương trình khuyến mãi",
+                                "Sản phẩm bán chạy",
+                                "Doanh thu ròng"
                             }
-                            if (scenario[1].equals("reportPage")) {
-                                javafx.scene.layout.VBox content =
-                                        (javafx.scene.layout.VBox)
-                                                ((javafx.scene.layout.BorderPane) view).getCenter();
-                                javafx.scene.layout.FlowPane filters =
-                                        (javafx.scene.layout.FlowPane) content.getChildren().get(2);
-                                for (var node : filters.getChildren()) {
-                                    if (node instanceof javafx.scene.control.ComboBox<?> combo
-                                            && combo.getItems().size() > 1) {
-                                        combo.getSelectionModel().select(1);
-                                    }
-                                }
-                                for (var node : filters.getChildren()) {
-                                    if (node instanceof javafx.scene.control.Button button
-                                            && button.getText().equals("Xem báo cáo")) {
-                                        button.fire();
-                                    }
+                        };
+                        for (String[] role : pages) {
+                            ((javafx.scene.control.TextField) view.lookup("#txtUsername"))
+                                    .setText(role[0]);
+                            ((javafx.scene.control.PasswordField) view.lookup("#pwdPassword"))
+                                    .setText("Nova@12345");
+                            ((javafx.scene.control.Button) view.lookup("#btnLogin")).fire();
+                            if (role[0].equals("sales")) {
+                                cart.add(
+                                        new com.nova.smart.model.CartItem(
+                                                1, new java.math.BigDecimal("2")));
+                                cart.add(
+                                        new com.nova.smart.model.CartItem(
+                                                3, java.math.BigDecimal.ONE));
+                            }
+                            capture(view, role[0] + "-overview");
+                            for (int i = 1; i < role.length; i++) {
+                                navButton(view, role[i]).fire();
+                                assertTrue(
+                                        navButton(view, role[i])
+                                                .getStyleClass()
+                                                .contains("active"));
+                                capture(view, role[0] + "-" + i);
+                                if (role[i].equals("Doanh thu ròng")
+                                        || role[i].equals("Mức tồn kho")) {
+                                    assertNotNull(view.lookup(".chart"));
+                                    assertFalse(
+                                            ((javafx.scene.control.TableView<?>)
+                                                            view.lookup(".table-view"))
+                                                    .getItems()
+                                                    .isEmpty());
                                 }
                             }
-                            capture(view, String.join("-", scenario));
-                            assertFalse(view.getChildrenUnmodifiable().isEmpty());
+                            navButton(view, "Đăng xuất").fire();
+                            assertNotNull(view.lookup("#btnLogin"));
                         }
                         stage.close();
                         completed.complete(null);
@@ -153,6 +151,14 @@ class UiSmokeTest {
                     }
                 });
         completed.get(90, TimeUnit.SECONDS);
+    }
+
+    private javafx.scene.control.Button navButton(Parent view, String title) {
+        return view.lookupAll(".sidebar .button").stream()
+                .map(javafx.scene.control.Button.class::cast)
+                .filter(button -> button.getText().equals(title))
+                .findFirst()
+                .orElseThrow();
     }
 
     private void capture(Parent view, String name) throws Exception {

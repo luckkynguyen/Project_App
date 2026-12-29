@@ -57,6 +57,19 @@ public final class CatalogService {
                 });
     }
 
+    /** Historical report filters also include discontinued master records. */
+    public List<Map<String, Object>> reportOptions(Session session, String table) {
+        return database.read(
+                dao -> {
+                    if (table.equals("suppliers") || table.equals("batches")) {
+                        AuthService.require(dao, session, "IM");
+                    } else {
+                        AuthService.require(dao, session, "AD", "SM", "IM");
+                    }
+                    return dao.reportOptions(table);
+                });
+    }
+
     public long save(
             Session session,
             String table,
@@ -233,9 +246,7 @@ public final class CatalogService {
                     }
                     boolean used =
                             switch (table) {
-                                case "users" ->
-                                        !dao.list(Sql.SELECT_LOGIN_EVENTS_78, recordId).isEmpty()
-                                                || usedUser(dao, recordId);
+                                case "users" -> true;
                                 case "categories" ->
                                         !dao.list(Sql.SELECT_PRODUCTS_79, recordId).isEmpty();
                                 case "units" ->
@@ -285,7 +296,7 @@ public final class CatalogService {
                             latest.isEmpty()
                                     || !effectiveAt.isBefore(
                                             ((java.sql.Timestamp)
-                                                            latest.getFirst().get("changed_at"))
+                                                            latest.getFirst().get("effective_at"))
                                                     .toLocalDateTime()),
                             "Thời điểm mới phải sau lịch sử gần nhất.");
                     BigDecimal old = SalesService.price(dao, productId, effectiveAt);
@@ -306,29 +317,6 @@ public final class CatalogService {
     private static boolean hasProductHistory(StoreDao dao, long id) {
         return !dao.list(Sql.SELECT_STOCK_RECEIPT_LINES_87, id).isEmpty()
                 || !dao.list(Sql.SELECT_INVOICE_LINES_88, id).isEmpty();
-    }
-
-    private static boolean usedUser(StoreDao dao, long id) {
-        for (String[] ref :
-                new String[][] {
-                    {"stock_receipts", "created_by"},
-                    {"stock_counts", "created_by"},
-                    {"stock_writeoffs", "recorded_by"},
-                    {"promotions", "created_by"},
-                    {"invoices", "cashier_id"},
-                    {"item_returns", "created_by"},
-                    {"price_history", "changed_by"},
-                    {"stock_movements", "performed_by"},
-                    {"stock_receipts", "confirmed_by"},
-                    {"stock_counts", "confirmed_by"},
-                    {"invoices", "cancelled_by"},
-                    {"item_returns", "confirmed_by"}
-                }) {
-            if (dao.hasReference(ref[0], ref[1], id)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static void protectLastAdmin(

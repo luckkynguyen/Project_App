@@ -108,9 +108,29 @@ public final class SalesService {
     }
 
     public long checkout(Session session, List<CartItem> cart, String method, BigDecimal received) {
+        return checkout(session, cart, method, received, code("HD"));
+    }
+
+    /** Reuse the checkout reference when retrying the same payment. */
+    public long checkout(
+            Session session,
+            List<CartItem> cart,
+            String method,
+            BigDecimal received,
+            String invoiceCode) {
+        check(
+                invoiceCode != null && invoiceCode.matches("HD-[A-F0-9]{20}"),
+                "Mã giao dịch không hợp lệ.");
         return database.tx(
                 dao -> {
                     AuthService.require(dao, session, "SP");
+                    var existing = dao.list(Sql.CHECKOUT_BY_CODE, invoiceCode);
+                    if (!existing.isEmpty()) {
+                        check(
+                                id(existing.getFirst(), "cashier_id") == session.userId(),
+                                "Mã giao dịch đã được sử dụng.");
+                        return id(existing.getFirst(), "invoice_id");
+                    }
                     var lines = calculate(dao, cart);
                     check(
                             List.of("CASH", "CARD").contains(method),
@@ -133,7 +153,7 @@ public final class SalesService {
                     long invoice =
                             dao.insert(
                                     Sql.INSERT_INVOICES_12,
-                                    code("HD"),
+                                    invoiceCode,
                                     session.userId(),
                                     LocalDateTime.now(),
                                     method,

@@ -15,13 +15,20 @@ public final class App extends Application {
         Database database = new Database();
         database.initialize();
         FXMLLoader loader = new FXMLLoader(App.class.getResource("/fxml/main_view.fxml"));
-        Scene scene = new Scene(loader.load(), 1280, 820);
+        Scene scene =
+                new Scene(
+                        loader.load(),
+                        1280,
+                        Math.min(
+                                800,
+                                javafx.stage.Screen.getPrimary().getVisualBounds().getHeight()
+                                        - 60));
         scene.getStylesheets().add(App.class.getResource("/css/main_style.css").toExternalForm());
         MainController controller = loader.getController();
         controller.initializeApplication(database, stage);
         stage.setTitle("NOVA Smart — Quản lý bán hàng & kho");
         stage.setMinWidth(1050);
-        stage.setMinHeight(700);
+        stage.setMinHeight(620);
         stage.setScene(scene);
         stage.show();
     }

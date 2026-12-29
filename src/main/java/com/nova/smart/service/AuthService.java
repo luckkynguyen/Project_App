@@ -73,7 +73,7 @@ public final class AuthService {
     }
 
     public static void require(StoreDao dao, Session session, String... roles) {
-        check(session != null, "Bạn cần đăng nhập.");
+        check(session != null && session.isActive(), "Bạn cần đăng nhập.");
         Map<String, Object> row = dao.one(Sql.SELECT_USERS_38, session.userId());
         check(
                 "ACTIVE".equals(row.get("status")) && session.role().equals(row.get("role_code")),

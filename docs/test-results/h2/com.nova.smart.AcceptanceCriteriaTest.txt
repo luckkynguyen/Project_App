@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.nova.smart.AcceptanceCriteriaTest
 -------------------------------------------------------------------------------
-Tests run: 60, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.97 s -- in com.nova.smart.AcceptanceCriteriaTest
+Tests run: 60, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.67 s -- in com.nova.smart.AcceptanceCriteriaTest
