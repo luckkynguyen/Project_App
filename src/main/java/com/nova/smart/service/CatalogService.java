@@ -1,6 +1,11 @@
 package com.nova.smart.service;
 
-import static com.nova.smart.util.Rules.*;
+import static com.nova.smart.util.Rules.check;
+import static com.nova.smart.util.Rules.decimal;
+import static com.nova.smart.util.Rules.id;
+import static com.nova.smart.util.Rules.quantity;
+import static com.nova.smart.util.Rules.required;
+import static com.nova.smart.util.Rules.text;
 
 import com.nova.smart.config.Database;
 import com.nova.smart.dao.Sql;
@@ -36,7 +41,40 @@ public final class CatalogService {
                                             dao, id(row, "product_id"), LocalDateTime.now()));
                         }
                     }
+                    if (table.equals("promotions")) {
+                        addPromotedProducts(dao, rows);
+                    }
                     return rows;
+                });
+    }
+
+    /** Thêm mã PR001 và danh sách sản phẩm để xem, tìm và xuất chương trình khuyến mãi. */
+    private static void addPromotedProducts(StoreDao dao, List<Map<String, Object>> rows) {
+        Map<Long, StringBuilder> names = new LinkedHashMap<>();
+        for (var product : dao.list(Sql.SELECT_PROMOTED_NAMES)) {
+            var line = names.computeIfAbsent(id(product, "promotion_id"), key -> new StringBuilder());
+            line.append(line.isEmpty() ? "" : "; ")
+                    .append(product.get("product_code"))
+                    .append(' ')
+                    .append(product.get("name"));
+        }
+        for (var row : rows) {
+            long promotionId = id(row, "promotion_id");
+            row.put("promotion_code", String.format("PR%03d", promotionId));
+            row.put("products", names.getOrDefault(promotionId, new StringBuilder()).toString());
+        }
+    }
+
+    /** Tên và đơn vị của mọi sản phẩm, kể cả sản phẩm đã ngừng, để hiện trên phiếu nhập. */
+    public Map<Long, Map<String, Object>> productUnits(Session session) {
+        return database.read(
+                dao -> {
+                    AuthService.require(dao, session, "IM");
+                    Map<Long, Map<String, Object>> products = new LinkedHashMap<>();
+                    for (var row : dao.list(Sql.SELECT_PRODUCT_UNITS)) {
+                        products.put(id(row, "product_id"), row);
+                    }
+                    return products;
                 });
     }
 
@@ -69,6 +107,8 @@ public final class CatalogService {
                 dao -> {
                     AuthService.require(dao, session, spec.role());
                     Map<String, Object> values = new LinkedHashMap<>();
+                    Map<String, Object> old =
+                            recordId == null ? null : dao.findEntity(spec, recordId, true);
                     for (var field : spec.fields()) {
                         Object value = input.get(field.name());
                         if (field.kind().equals("optional")) {
@@ -103,12 +143,13 @@ public final class CatalogService {
                         }
                         if (field.kind().equals("ref")) {
                             String refKey = field.name();
-                            dao.reference(field.source(), refKey, value);
+                            // Giữ nguyên danh mục hoặc đơn vị cũ thì được, dù nó đã ngừng.
+                            if (old == null || id(old, refKey) != (Long) value) {
+                                dao.reference(field.source(), refKey, value);
+                            }
                         }
                         values.put(field.name(), value);
                     }
-                    Map<String, Object> old =
-                            recordId == null ? null : dao.findEntity(spec, recordId, true);
                     if (table.equals("products") && old != null) {
                         old.put(
                                 "current_price",
@@ -166,7 +207,7 @@ public final class CatalogService {
                                                                             product.get(
                                                                                     "current_price")))
                                                     <= 0,
-                                    "Giảm cố định vượt giá sản phẩm.");
+                                    "Giảm cố định vượt giá sản phẩm: " + product.get("name"));
                         }
                     }
                     long saved;
@@ -202,6 +243,15 @@ public final class CatalogService {
                 });
     }
 
+    /** Sản phẩm đang bán kèm mã, danh mục và giá để chọn nhanh cho chương trình khuyến mãi. */
+    public List<Map<String, Object>> promotionChoices(Session session) {
+        return database.read(
+                dao -> {
+                    AuthService.require(dao, session, "SM");
+                    return dao.list(Sql.SELECT_PROMOTION_CHOICES);
+                });
+    }
+
     public List<Long> promotionProducts(Session session, long promotionId) {
         return database.read(
                 dao -> {
@@ -218,6 +268,29 @@ public final class CatalogService {
                 dao -> {
                     AuthService.require(dao, session, "AD");
                     dao.run(Sql.UPDATE_USERS_77, hash, LocalDateTime.now(), userId);
+                    return null;
+                });
+    }
+
+    /** Khóa tài khoản đang hoạt động hoặc mở lại tài khoản đã khóa; lịch sử được giữ nguyên. */
+    public void toggleAccount(Session session, long userId) {
+        EntitySpec spec = EntitySpec.get("users");
+        database.tx(
+                dao -> {
+                    AuthService.require(dao, session, spec.role());
+                    var account = dao.findEntity(spec, userId, true);
+                    boolean isActive = text(account, "status").equals("ACTIVE");
+                    if (isActive) {
+                        protectLastAdmin(dao, userId, null, "LOCKED");
+                    }
+                    dao.updateEntity(
+                            spec,
+                            userId,
+                            Map.of(
+                                    "status",
+                                    isActive ? "LOCKED" : "ACTIVE",
+                                    "updated_at",
+                                    LocalDateTime.now()));
                     return null;
                 });
     }

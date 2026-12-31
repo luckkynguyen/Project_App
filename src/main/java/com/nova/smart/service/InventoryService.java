@@ -1,6 +1,12 @@
 package com.nova.smart.service;
 
-import static com.nova.smart.util.Rules.*;
+import static com.nova.smart.util.Rules.check;
+import static com.nova.smart.util.Rules.code;
+import static com.nova.smart.util.Rules.decimal;
+import static com.nova.smart.util.Rules.id;
+import static com.nova.smart.util.Rules.quantity;
+import static com.nova.smart.util.Rules.required;
+import static com.nova.smart.util.Rules.text;
 
 import com.nova.smart.config.Database;
 import com.nova.smart.dao.Sql;
@@ -35,8 +41,20 @@ public final class InventoryService {
         return database.read(
                 dao -> {
                     AuthService.require(dao, session, "IM");
-                    return stockRows(dao);
+                    var rows = stockRows(dao);
+                    for (var row : rows) {
+                        row.put("batch_status", batchStatus(row));
+                    }
+                    return rows;
                 });
+    }
+
+    /** Hết hàng, hết hạn hoặc còn bán được, để lọc lô theo tình trạng. */
+    private static String batchStatus(Map<String, Object> row) {
+        if (decimal(row.get("stock")).signum() <= 0) {
+            return "EMPTY";
+        }
+        return decimal(row.get("sellable")).signum() > 0 ? "SELLABLE" : "EXPIRED";
     }
 
     static List<Map<String, Object>> stockRows(StoreDao dao) {
@@ -200,8 +218,9 @@ public final class InventoryService {
                 dao -> {
                     AuthService.require(dao, session, "IM");
                     var batch = lockBatch(dao, batchId);
-                    check(actual.signum() >= 0, "Số đếm không được âm.");
-                    if (actual.signum() > 0) {
+                    // Phiếu nháp có thể lưu trước khi đếm; khi xác nhận mới bắt buộc có số đếm.
+                    check(actual == null || actual.signum() >= 0, "Số đếm không được âm.");
+                    if (actual != null && actual.signum() > 0) {
                         quantity(actual, text(batch, "quantity_type"));
                     }
                     if (countId == null) {
