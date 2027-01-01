@@ -12,6 +12,7 @@ import com.nova.smart.model.Session;
 import com.nova.smart.service.AuthService;
 import com.nova.smart.service.CatalogService;
 import com.nova.smart.service.InventoryService;
+import com.nova.smart.service.ReceiptFile;
 import com.nova.smart.service.ReportService;
 import com.nova.smart.service.SalesService;
 import com.nova.smart.util.ChartLabels;
@@ -90,6 +91,10 @@ public final class MainController {
                     "sales", "refunds", "net_revenue");
     private static final String[] RECEIPT_COLUMNS = {
         "name", "batch_code", "unit", "delivered_qty", "damaged_qty", "accepted_qty", "unit_cost"
+    };
+    /** Phiếu nháp chưa có mã lô nội bộ nên hiện lô của nhà cung cấp để nhân viên dò hàng. */
+    private static final String[] DRAFT_COLUMNS = {
+        "name", "supplier_lot", "unit", "delivered_qty", "damaged_qty", "accepted_qty", "unit_cost"
     };
     private static final java.util.Set<String> BADGES =
             java.util.Set.of(
@@ -1654,6 +1659,7 @@ public final class MainController {
                                 10,
                                 10,
                                         button("+ Tạo phiếu", "primary", () -> receiptDialog(null)),
+                                        button("Nhập từ Excel", "", this::importReceipt),
                                         button(
                                                 "Xem / Sửa",
                                                 "",
@@ -1691,7 +1697,11 @@ public final class MainController {
         for (var column : table.getColumns()) {
             String key = column.getUserData().toString();
             column.setPrefWidth(
-                    key.equals("name") ? 180 : key.equals("batch_code") ? 115 : 92);
+                    key.equals("name")
+                            ? 170
+                            : key.equals("batch_code") || key.equals("supplier_lot")
+                                    ? 115
+                                    : key.endsWith("_qty") ? 78 : 92);
         }
     }
 
@@ -1714,7 +1724,22 @@ public final class MainController {
         form.view();
     }
 
+    /** Nhân viên chọn file Excel giao hàng; app điền sẵn phiếu, chỉ còn kiểm và ghi số hỏng. */
+    private void importReceipt() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(Lang.t("Chọn file Excel giao hàng"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Excel", "*.xlsx"));
+        var file = chooser.showOpenDialog(stage);
+        if (file != null) {
+            receiptDialog(null, inventory.readReceiptFile(session, file.toPath()));
+        }
+    }
+
     private void receiptDialog(Map<String, Object> receipt) {
+        receiptDialog(receipt, null);
+    }
+
+    private void receiptDialog(Map<String, Object> receipt, ReceiptFile file) {
         if (receipt != null && !text(receipt, "status").equals("DRAFT")) {
             showReceipt(receipt);
             return;
@@ -1734,24 +1759,34 @@ public final class MainController {
                                 date(line.get("expires_on"))));
             }
         }
+        if (file != null) {
+            lines.addAll(file.lines());
+        }
         Form form =
                 new Form(
                         receipt == null
                                 ? "Tạo phiếu nhập"
                                 : "Phiếu nhập " + receipt.get("receipt_code"));
+        if (file != null) {
+            form.addNode("Từ file Excel", fileSummary(file));
+        }
         form.reference(
                 "supplier",
                 "Nhà cung cấp",
                 "suppliers",
-                receipt == null ? null : receipt.get("supplier_id"),
+                receipt != null
+                        ? receipt.get("supplier_id")
+                        : file == null ? null : file.supplierId(),
                 false);
         form.date(
                 "date",
                 "Ngày nhập",
-                receipt == null ? LocalDate.now() : date(receipt.get("receipt_date")));
+                receipt != null
+                        ? date(receipt.get("receipt_date"))
+                        : file == null || file.date() == null ? LocalDate.now() : file.date());
         var table = table(receiptRows(lines));
         table.setPrefSize(640, 250);
-        arrange(table, RECEIPT_COLUMNS);
+        arrange(table, DRAFT_COLUMNS);
         narrow(table);
         form.addNode("Chi tiết hàng nhập", table);
         form.widen();
@@ -1760,6 +1795,7 @@ public final class MainController {
                 new HBox(
                         8,
                         button("+ Dòng hàng", "", () -> receiptLineDialog(lines, null, table)),
+                        button("Ghi số hỏng", "", () -> damageDialog(lines, table)),
                         button(
                                 "Sửa dòng",
                                 "",
@@ -1786,6 +1822,63 @@ public final class MainController {
                             (LocalDate) v.get("date"),
                             lines);
                     receiptPage();
+                });
+    }
+
+    private VBox fileSummary(ReceiptFile file) {
+        VBox summary =
+                new VBox(
+                        4,
+                        label(
+                                "Đã đọc "
+                                        + file.lines().size()
+                                        + " dòng hàng. Kiểm hàng rồi chọn từng dòng để ghi số hỏng.",
+                                ""));
+        int shown = Math.min(6, file.notes().size());
+        for (String note : file.notes().subList(0, shown)) {
+            summary.getChildren().add(label(note, "file-note"));
+        }
+        if (shown < file.notes().size()) {
+            summary.getChildren()
+                    .add(label("và " + (file.notes().size() - shown) + " chỗ khác.", "file-note"));
+        }
+        for (Node line : summary.getChildren()) {
+            ((Label) line).setWrapText(true);
+            ((Label) line).setMinHeight(Region.USE_PREF_SIZE);
+        }
+        return summary;
+    }
+
+    /** Chỉ hỏi số hỏng của dòng đang chọn, ghi xong tự chuyển xuống dòng kế tiếp. */
+    private void damageDialog(
+            List<InventoryService.ReceiptLine> lines, TableView<Map<String, Object>> table) {
+        var row = selected(table);
+        int index = ((Number) row.get("index")).intValue();
+        var line = lines.get(index);
+        Form form = new Form("Ghi số hỏng");
+        form.addNode("Sản phẩm", new Label(text(row, "name")));
+        form.addNode("Lô nhà cung cấp", new Label(line.lot()));
+        form.addNode("Số thực giao", new Label(format(line.delivered())));
+        form.text("damaged", "Số hỏng", format(line.damaged()));
+        form.show(
+                v -> {
+                    BigDecimal damaged = decimal(v.get("damaged"));
+                    check(
+                            damaged.signum() >= 0 && damaged.compareTo(line.delivered()) <= 0,
+                            "Số hỏng phải từ 0 đến số giao.");
+                    lines.set(
+                            index,
+                            new InventoryService.ReceiptLine(
+                                    line.productId(),
+                                    line.planned(),
+                                    line.delivered(),
+                                    damaged,
+                                    line.cost(),
+                                    line.lot(),
+                                    line.manufactured(),
+                                    line.expires()));
+                    replaceTable(table, receiptRows(lines));
+                    table.getSelectionModel().select(Math.min(index + 1, lines.size() - 1));
                 });
     }
 
@@ -1851,7 +1944,7 @@ public final class MainController {
     private void replaceTable(
             TableView<Map<String, Object>> target, List<Map<String, Object>> rows) {
         var fresh = table(rows);
-        arrange(fresh, RECEIPT_COLUMNS);
+        arrange(fresh, DRAFT_COLUMNS);
         narrow(fresh);
         target.getColumns().setAll(fresh.getColumns());
         target.setItems(fresh.getItems());
@@ -1890,11 +1983,16 @@ public final class MainController {
                                                 "Xóa lô chưa dùng",
                                                 "",
                                                 () -> {
-                                                    if (confirm("Xóa lô chưa có giao dịch?")) {
+                                                    var batch = selected(table);
+                                                    if (confirm(
+                                                            "Xóa lô "
+                                                                    + batch.get("batch_code")
+                                                                    + "? Chỉ xóa được lô chưa có"
+                                                                    + " giao dịch.")) {
                                                         inventory.deleteBatch(
-                                                                session,
-                                                                id(selected(table), "batch_id"));
+                                                                session, id(batch, "batch_id"));
                                                         inventoryPage();
+                                                        info("Đã xóa lô chưa dùng.");
                                                     }
                                                 })),
                         table,
@@ -2742,7 +2840,8 @@ public final class MainController {
         Alert alert = new Alert(Alert.AlertType.ERROR);
         dress(alert);
         alert.setHeaderText(Lang.t("Không thể thực hiện"));
-        alert.setContentText(Lang.t(explain(failure)));
+        alert.setContentText(
+                explain(failure).lines().map(Lang::t).collect(java.util.stream.Collectors.joining("\n")));
         alert.showAndWait();
     }
 

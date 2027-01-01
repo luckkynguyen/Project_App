@@ -224,6 +224,8 @@ public final class Sql {
             "UPDATE batches SET supplier_lot=?,manufactured_on=?,expires_on=? WHERE batch_id=?";
     public static final String SELECT_STOCK_MOVEMENTS_65 =
             "SELECT movement_id FROM stock_movements WHERE batch_id=?";
+    public static final String SELECT_STOCK_COUNT_LINES_65B =
+            "SELECT count_line_id FROM stock_count_lines WHERE batch_id=?";
     public static final String DELETE_BATCHES_66 = "DELETE FROM batches WHERE batch_id=?";
     public static final String SELECT_STOCK_MOVEMENTS_67 =
             "SELECT"
@@ -340,4 +342,13 @@ public final class Sql {
     public static final String SELECT_PRODUCT_UNITS =
             "SELECT p.product_id,p.name,u.name AS unit FROM products p JOIN units u ON"
                     + " u.unit_id=p.unit_id";
+    public static final String SELECT_PRODUCTS_FOR_FILE =
+            "SELECT p.product_id,p.product_code,p.barcode,p.name,p.status,u.unit_code,u.name AS"
+                    + " unit,u.quantity_type FROM products p JOIN units u ON u.unit_id=p.unit_id";
+    public static final String SELECT_SUPPLIERS_FOR_FILE =
+            "SELECT supplier_id,supplier_code,name,status FROM suppliers";
+    public static final String SELECT_RECEIPTS_WITH_LOT =
+            "SELECT r.receipt_code FROM stock_receipt_lines l JOIN stock_receipts r ON"
+                    + " r.receipt_id=l.receipt_id WHERE l.supplier_lot=? AND l.product_id=? ORDER"
+                    + " BY r.receipt_id DESC";
 }

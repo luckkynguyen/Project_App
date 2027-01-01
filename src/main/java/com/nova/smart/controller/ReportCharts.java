@@ -40,11 +40,20 @@ final class ReportCharts {
     static XYChart<String, Number> line(
             Map<String, BigDecimal> values, Function<BigDecimal, String> format) {
         LineChart<String, Number> chart =
-                new LineChart<>(new CategoryAxis(), axis(List.of(values), false));
+                new LineChart<>(
+                        fromStart(new CategoryAxis()), axis(List.of(values), false));
         prepare(chart);
         chart.getData().add(series("", values));
         showValues(chart, format);
         return chart;
+    }
+
+    /** Điểm đầu tiên nằm ngay đầu trục ngang thay vì giữa khung; cuối trục chừa chỗ cho nhãn. */
+    private static CategoryAxis fromStart(CategoryAxis axis) {
+        axis.setGapStartAndEnd(false);
+        axis.setStartMargin(8); // vừa đủ để chấm không bị trục dọc cắt mất nửa
+        axis.setEndMargin(LINE_POINT_WIDTH / 2);
+        return axis;
     }
 
     static boolean hidesLines(Map<String, ?> lines) {
@@ -68,7 +77,7 @@ final class ReportCharts {
                         .sorted(Comparator.comparing(LocalDateTime::parse))
                         .toList();
         List<String> names = ChartLabels.unique(moments.stream().map(momentName).toList());
-        CategoryAxis axis = new CategoryAxis(FXCollections.observableArrayList(names));
+        CategoryAxis axis = fromStart(new CategoryAxis(FXCollections.observableArrayList(names)));
         LineChart<String, Number> chart =
                 new LineChart<>(axis, axis(shown.stream().map(Map.Entry::getValue).toList(), false));
         prepare(chart);
@@ -239,7 +248,13 @@ final class ReportCharts {
                     value.getStyleClass().add("chart-value");
                     value.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
                     value.setTranslateY(-22);
-                    value.translateXProperty().bind(value.widthProperty().divide(-2));
+                    if (chart instanceof LineChart && point == series.getData().getFirst()) {
+                        // Điểm đầu nằm sát trục dọc nên giá ghi về bên phải, không đè lên trục.
+                        value.setTranslateX(-5);
+                        value.setTranslateY(-27);
+                    } else {
+                        value.translateXProperty().bind(value.widthProperty().divide(-2));
+                    }
                     // Khung kích thước 0 để chữ không làm giãn cột hoặc chấm trên đường giá.
                     Pane anchor = new Pane(value);
                     anchor.setMinSize(0, 0);

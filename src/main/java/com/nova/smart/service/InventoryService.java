@@ -14,6 +14,7 @@ import com.nova.smart.dao.StoreDao;
 import com.nova.smart.model.Session;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -74,6 +75,15 @@ public final class InventoryService {
                 dao -> {
                     AuthService.require(dao, session, "IM");
                     return dao.list(Sql.SELECT_STOCK_RECEIPT_LINES_41, receiptId);
+                });
+    }
+
+    /** Đọc file Excel giao hàng để điền sẵn phiếu nhập; chưa ghi gì vào CSDL. */
+    public ReceiptFile readReceiptFile(Session session, Path file) {
+        return database.read(
+                dao -> {
+                    AuthService.require(dao, session, "IM");
+                    return ReceiptFile.read(dao, file);
                 });
     }
 
@@ -353,7 +363,12 @@ public final class InventoryService {
                     lockBatch(dao, batchId);
                     check(
                             dao.list(Sql.SELECT_STOCK_MOVEMENTS_65, batchId).isEmpty(),
-                            "Không xóa lô có lịch sử.");
+                            "Lô đã có giao dịch kho nên không xóa được. Hàng hỏng hoặc hết hạn thì"
+                                    + " dùng nút Hỏng / hết hạn.");
+                    // Phiếu kiểm kê nháp chưa ghi biến động nhưng vẫn đang tham chiếu tới lô.
+                    check(
+                            dao.list(Sql.SELECT_STOCK_COUNT_LINES_65B, batchId).isEmpty(),
+                            "Lô đang có phiếu kiểm kê nên không xóa được.");
                     dao.run(Sql.DELETE_BATCHES_66, batchId);
                     return null;
                 });

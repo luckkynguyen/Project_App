@@ -45,6 +45,7 @@
 .caption, .field-label { -fx-font-size: 12pt; -fx-text-fill: #333333; }
 .section { -fx-font-size: 17px; -fx-font-weight: bold; -fx-text-fill: nova-title; }
 .muted { -fx-text-fill: nova-soft; }
+.file-note { -fx-text-fill: #9a5b00; }
 .metric { -fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: nova-blue; }
 .error { -fx-text-fill: #b91c1c; }
 .card { -fx-background-color: white; -fx-background-radius: 16; -fx-padding: 20; -fx-effect: dropshadow(gaussian, #0b254514, 16, 0, 0, 5); }

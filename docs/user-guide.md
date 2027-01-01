@@ -54,6 +54,7 @@ Mỗi chức năng được kiểm tra quyền ở Service, bao gồm trạng th
 ## Thử một vòng nghiệp vụ
 
 1. Đăng nhập `inventory` → **Phiếu nhập hàng** → **Tạo phiếu**. Chọn nhà cung cấp, thêm một hoặc nhiều dòng, nhập số giao và số hỏng. Lưu nháp, sau đó xác nhận. Chỉ `số giao − số hỏng` tăng tồn.
+   Có file Excel giao hàng thì bấm **Nhập từ Excel**: app điền sẵn nhà cung cấp, ngày và mọi lô trong file, chỉ còn kiểm hàng, chọn dòng rồi bấm **Ghi số hỏng**. File mẫu: `mau-excel/lo-hang-giao-mau.xlsx`. Cột bắt buộc là Mã lô, Mã sản phẩm (hoặc Mã vạch, Tên sản phẩm) và Số lượng giao. Chỉ đọc đuôi `.xlsx`.
 2. Đăng nhập `sales` → **Bán hàng tại quầy**. Tìm sản phẩm, chọn hoặc nhấp đúp để thêm. Đổi số lượng/bỏ dòng, thanh toán đúng phương thức. Xem hóa đơn đã lưu.
 3. Trên hóa đơn, chọn một dòng → tạo phiếu trả. Vào **Trả hàng & hoàn tiền** để sửa/xóa nháp hoặc xác nhận. Hoàn tiền tính theo giá thực trả sau giảm giá. Hàng hỏng/hết hạn không tăng tồn bán được.
 4. Đăng nhập `inventory` để kiểm tra lịch sử kho và báo cáo. Phiếu kiểm kê lưu tồn tại thời điểm tạo; nếu kho đã phát sinh thêm, hệ thống yêu cầu kiểm đếm lại.
