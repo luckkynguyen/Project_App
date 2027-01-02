@@ -821,6 +821,7 @@ class WorkflowTest {
                 () -> catalog.save(admin, "products", null, product, "", List.of()));
         long invoice = sale(1, "1");
         var latest = inventory.movements(im).getFirst();
+        assertEquals("SP001", latest.get("product_code"));
         assertEquals(
                 sales.invoices(sp).stream()
                         .filter(r -> id(r, "invoice_id") == invoice)

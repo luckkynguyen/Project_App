@@ -229,7 +229,7 @@ public final class Sql {
     public static final String DELETE_BATCHES_66 = "DELETE FROM batches WHERE batch_id=?";
     public static final String SELECT_STOCK_MOVEMENTS_67 =
             "SELECT"
-                + " m.movement_id,b.batch_code,p.name,m.movement_type,m.quantity_delta,m.occurred_at,u.full_name"
+                + " m.movement_id,b.batch_code,p.name,p.product_code,m.movement_type,m.quantity_delta,m.occurred_at,u.full_name"
                 + ",COALESCE(sr.receipt_code,iv.invoice_code,ir.return_code,sc.count_code,wo.note)"
                 + " AS source"
                 + " FROM stock_movements m JOIN batches b ON b.batch_id=m.batch_id JOIN"

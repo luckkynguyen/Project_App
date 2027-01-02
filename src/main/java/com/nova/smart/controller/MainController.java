@@ -2129,6 +2129,7 @@ public final class MainController {
         arrange(
                 table,
                 "name",
+                "product_code",
                 "batch_code",
                 "movement_type",
                 "quantity_delta",
@@ -2222,8 +2223,7 @@ public final class MainController {
                                     "total-due"));
         }
         results.getChildren().add(table);
-        // Form 5.25 và 5.26 không có nút xuất CSV; các báo cáo khác chỉ hiện nút khi có dữ liệu.
-        if (!rows.isEmpty() && !List.of("stock", "revenue").contains(kind)) {
+        if (!rows.isEmpty() && !"stock".equals(kind)) {
             results.getChildren().add(footer(button("Xuất CSV", "", () -> export(rows))));
         }
         VBox.setVgrow(table, Priority.ALWAYS);
